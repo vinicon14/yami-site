@@ -39,6 +39,7 @@ const (
 	wmState          = 0x8001
 	wmIdle           = 0x8002
 	wmRefresh        = 0x8003
+	wmTick           = 0x8004
 
 	wsClipChildren = 0x02000000
 	wsChild        = 0x40000000
@@ -60,15 +61,24 @@ const (
 	bmGetCheck     = 0x00F0
 	swShow         = 5
 
-	idList    = 1001
-	idRefresh = 1002
-	idCheck   = 1003
-	idEdit    = 1004
-	idGo      = 1005
-	idPhase   = 1006
-	idDetail  = 1007
-	idInfo    = 1008
-	idWarn    = 1009
+	idList      = 1001
+	idRefresh   = 1002
+	idCheck     = 1003
+	idEdit      = 1004
+	idGo        = 1005
+	idPhase     = 1006
+	idDetail    = 1007
+	idInfo      = 1008
+	idWarn      = 1009
+	idExternal  = 1013
+	idDanger    = 1014
+	idData      = 1015
+	idIdentity  = 1016
+	idExtraBack = 1017
+	idExtraGo   = 1018
+	idExtraEdit = 1019
+	idExtraBody = 1021
+	idExtraWait = 1022
 )
 
 var (
@@ -157,12 +167,20 @@ type view struct {
 	hwnd, font, fontBold       uintptr
 	list, refresh, check, edit uintptr
 	goBtn, phase, detail, info uintptr
-	warn                       uintptr
+	warn, external, danger     uintptr
+	data, identity             uintptr
+	extraPanel, extraBody      uintptr
+	extraEdit, extraCount      uintptr
+	extraGo, extraBack         uintptr
 	brushCanvas, brushSurface  uintptr
 	brushEdit, brushLine       uintptr
 	dpi, percent               int
 	bar, header                rect
 	shown                      []diskfilter.Facts
+	all                        []diskfilter.Facts
+	extraOn, extraReady        bool
+	extraDisk                  diskfilter.Facts
+	extraStart                 time.Time
 	ctx                        context.Context
 	cancel                     context.CancelFunc
 	state                      struct {
@@ -220,7 +238,7 @@ func Run() error {
 		return fmt.Errorf("não registrei a janela: %v", err)
 	}
 	style := uintptr(wsCaption | wsSysMenu | wsMinimize | wsClipChildren)
-	client := rect{right: int32(sc(740)), bottom: int32(sc(660))}
+	client := rect{right: int32(sc(740)), bottom: int32(sc(760))}
 	pAdjustRect.Call(uintptr(unsafe.Pointer(&client)), style, 0, 0)
 	width := client.right - client.left
 	height := client.bottom - client.top
@@ -255,23 +273,38 @@ func Run() error {
 func buildChildren(instance uintptr) {
 	app.header = rect{right: int32(sc(740)), bottom: int32(sc(118))}
 	app.phase = child("STATIC", "YAMI OS", wsChild|wsVisible, idPhase, 24, 128, 692, 24, instance)
-	app.detail = child("STATIC", "Escolha o pendrive. O disco do Windows não aparece.", wsChild|wsVisible, idDetail, 24, 154, 692, 40, instance)
-	child("STATIC", "Pendrives e discos externos", wsChild|wsVisible, 1011, 24, 200, 400, 20, instance)
-	app.list = child("LISTBOX", "", wsChild|wsVisible|wsBorder|wsVScroll|wsTabStop|lbsNotify|0x0040, idList, 24, 224, 692, 150, instance)
-	app.refresh = child("BUTTON", "Atualizar discos", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idRefresh, 24, 386, 200, 36, instance)
-	app.info = child("STATIC", "Nenhum disco selecionado.", wsChild|wsVisible, idInfo, 240, 390, 476, 32, instance)
-	app.warn = child("STATIC", "Gravar apaga o disco inteiro. Confira o modelo e o tamanho antes de continuar.", wsChild|wsVisible, idWarn, 24, 434, 692, 40, instance)
-	app.check = child("BUTTON", "Entendo que este disco será apagado", wsChild|wsVisible|wsTabStop|bsAutoCheck, idCheck, 24, 482, 692, 24, instance)
-	child("STATIC", "Digite APAGAR para confirmar", wsChild|wsVisible, 1012, 24, 514, 280, 20, instance)
-	app.edit = child("EDIT", "", wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, idEdit, 24, 538, 240, 32, instance)
-	app.goBtn = child("BUTTON", "Baixar e gravar", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idGo, 280, 534, 240, 40, instance)
-	app.bar = rect{left: int32(sc(24)), top: int32(sc(592)), right: int32(sc(716)), bottom: int32(sc(612))}
+	app.detail = child("STATIC", "Escolha um pendrive. HDs externos ficam ocultos. O disco do Windows não aparece.", wsChild|wsVisible, idDetail, 24, 148, 692, 36, instance)
+	child("STATIC", "Pendrives e cartões", wsChild|wsVisible, 1011, 24, 188, 400, 18, instance)
+	app.list = child("LISTBOX", "", wsChild|wsVisible|wsBorder|wsVScroll|wsTabStop|lbsNotify|0x0040, idList, 24, 208, 692, 110, instance)
+	app.external = child("BUTTON", "Mostrar discos externos (HD/SSD)", wsChild|wsVisible|wsTabStop|bsAutoCheck, idExternal, 24, 326, 420, 22, instance)
+	app.danger = child("STATIC", "Aviso: um HD ou SSD externo não é pendrive. Gravar apaga o disco inteiro, inclusive arquivos que não são do YAMI OS.", wsChild, idDanger, 24, 350, 692, 36, instance)
+	app.refresh = child("BUTTON", "Atualizar discos", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idRefresh, 24, 392, 180, 34, instance)
+	app.info = child("STATIC", "Nenhum disco selecionado.", wsChild|wsVisible, idInfo, 220, 392, 496, 34, instance)
+	app.data = child("STATIC", "", wsChild|wsVisible, idData, 24, 430, 692, 70, instance)
+	app.check = child("BUTTON", "Entendo que este disco será apagado", wsChild|wsVisible|wsTabStop|bsAutoCheck, idCheck, 24, 506, 692, 22, instance)
+	child("STATIC", "Digite APAGAR", wsChild|wsVisible, 1012, 24, 532, 160, 18, instance)
+	app.edit = child("EDIT", "", wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, idEdit, 24, 552, 160, 30, instance)
+	child("STATIC", "Digite o tamanho, a letra ou o nome", wsChild|wsVisible, 1023, 200, 532, 280, 18, instance)
+	app.identity = child("EDIT", "", wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, idIdentity, 200, 552, 250, 30, instance)
+	app.goBtn = child("BUTTON", "Baixar e gravar", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idGo, 470, 548, 246, 36, instance)
+	app.bar = rect{left: int32(sc(24)), top: int32(sc(700)), right: int32(sc(716)), bottom: int32(sc(720))}
+	app.extraPanel = child("STATIC", "", wsChild|0x04000000, 1024, 16, 140, 708, 540, instance)
+	app.extraBody = childOf(app.extraPanel, "STATIC", "", wsChild|wsVisible, idExtraBody, 16, 16, 676, 80, instance)
+	app.extraCount = childOf(app.extraPanel, "STATIC", "", wsChild|wsVisible, idExtraWait, 16, 104, 676, 24, instance)
+	app.extraEdit = childOf(app.extraPanel, "EDIT", "", wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, idExtraEdit, 16, 140, 676, 32, instance)
+	app.extraBack = childOf(app.extraPanel, "BUTTON", "Voltar", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idExtraBack, 16, 188, 160, 36, instance)
+	app.extraGo = childOf(app.extraPanel, "BUTTON", "Confirmar e gravar", wsChild|wsVisible|wsTabStop|bsOwnerDraw, idExtraGo, 192, 188, 240, 36, instance)
+	pEnableWindow.Call(app.extraGo, 0)
 }
 
 func child(class, text string, style, id, x, y, w, h uintptr, instance uintptr) uintptr {
+	return childOf(app.hwnd, class, text, style, id, x, y, w, h, instance)
+}
+
+func childOf(parent uintptr, class, text string, style, id, x, y, w, h uintptr, instance uintptr) uintptr {
 	c, _ := windows.UTF16PtrFromString(class)
 	t, _ := windows.UTF16PtrFromString(text)
-	hwnd, _, _ := pCreateWindow.Call(0, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(t)), style, sc(x), sc(y), sc(w), sc(h), app.hwnd, id, instance, 0)
+	hwnd, _, _ := pCreateWindow.Call(0, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(t)), style, sc(x), sc(y), sc(w), sc(h), parent, id, instance, 0)
 	pSendMessage.Call(hwnd, wmSetFont, app.font, 1)
 	return hwnd
 }
@@ -301,6 +334,15 @@ func windowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		if id == idGo && code == 0 {
 			onGo()
 		}
+		if id == idExternal && code == 0 {
+			fillList()
+		}
+		if id == idExtraGo && code == 0 {
+			confirmExtra()
+		}
+		if id == idExtraBack && code == 0 {
+			leaveExtra()
+		}
 		if id == idList && code == 1 {
 			sel := int32(send(app.list, lbGetSel))
 			if sel >= 0 {
@@ -314,7 +356,11 @@ func windowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		}
 		return 1
 	case wmCtlColorStatic, wmCtlColorBtn:
-		pSetTextColor.Call(wparam, uintptr(theme.MustBGR(theme.Ink)))
+		color := theme.MustBGR(theme.Ink)
+		if lparam == app.danger || lparam == app.data || lparam == app.extraBody || lparam == app.extraCount {
+			color = theme.MustBGR(theme.Danger)
+		}
+		pSetTextColor.Call(wparam, uintptr(color))
 		pSetBkColor.Call(wparam, uintptr(theme.MustBGR(theme.Canvas)))
 		return app.brushCanvas
 	case wmCtlColorEdit, wmCtlColorList:
@@ -329,6 +375,9 @@ func windowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		return 0
 	case wmIdle:
 		setBusy(false)
+		return 0
+	case wmTick:
+		paintCountdown()
 		return 0
 	case wmClose:
 		if busy() {
@@ -458,12 +507,12 @@ func paintButton(d *drawItem) {
 	bg := theme.MustBGR(theme.Surface)
 	fg := theme.MustBGR(theme.Ink)
 	border := app.brushLine
-	if d.ctlID == idGo {
+	if d.ctlID == idGo || d.ctlID == idExtraGo {
 		bg = theme.MustBGR(theme.Accent)
 		fg = theme.MustBGR(theme.OnAccent)
 		border = 0
 	}
-	if d.itemState&1 != 0 && d.ctlID == idGo {
+	if d.itemState&1 != 0 && (d.ctlID == idGo || d.ctlID == idExtraGo) {
 		bg = theme.MustBGR(theme.AccentText)
 	}
 	brush := mustBrushRGB(bg)
@@ -495,26 +544,10 @@ func applyState() {
 	if !reload {
 		return
 	}
-	send(app.list, lbReset)
-	app.shown = nil
-	for _, f := range disks {
-		if !diskfilter.Listable(f) {
-			continue
-		}
-		app.shown = append(app.shown, f)
-		addString(app.list, fmt.Sprintf("%s  —  %s", f.Model, diskfilter.FormatBytes(f.SizeBytes)))
-	}
+	app.all = disks
+	fillList()
 	if err != nil {
 		setText(app.detail, err.Error())
-		return
-	}
-	if len(app.shown) == 0 {
-		setText(app.detail, "Nenhum pendrive encontrado. Conecte um disco USB e clique em Atualizar. O disco do Windows não entra na lista.")
-		return
-	}
-	if len(app.shown) == 1 {
-		send(app.list, lbSetSel, 0)
-		showSelected(0)
 	}
 }
 
@@ -524,6 +557,35 @@ func showSelected(i int) {
 	}
 	f := app.shown[i]
 	setText(app.info, fmt.Sprintf("Selecionado: %s, %s. Este disco será apagado.", f.Model, diskfilter.FormatBytes(f.SizeBytes)))
+	setText(app.data, diskfilter.DescribeErase(f))
+}
+
+func fillList() {
+	showExt := send(app.external, bmGetCheck) == 1
+	showCtrl(app.danger, showExt)
+	send(app.list, lbReset)
+	app.shown = nil
+	for _, f := range app.all {
+		if !diskfilter.Visible(f, showExt) {
+			continue
+		}
+		app.shown = append(app.shown, f)
+		addString(app.list, fmt.Sprintf("%s  —  %s", f.Model, diskfilter.FormatBytes(f.SizeBytes)))
+	}
+	setText(app.data, "")
+	setText(app.info, "Nenhum disco selecionado.")
+	if len(app.shown) == 0 {
+		if showExt {
+			setText(app.detail, "Nenhum pendrive ou HD externo encontrado. O disco do Windows continua oculto.")
+		} else {
+			setText(app.detail, "Nenhum pendrive encontrado. HDs e SSDs externos ficam ocultos até você marcar a opção. O disco do Windows não entra na lista.")
+		}
+		return
+	}
+	if len(app.shown) == 1 {
+		send(app.list, lbSetSel, 0)
+		showSelected(0)
+	}
 }
 
 func refreshDisks() {
@@ -554,15 +616,104 @@ func onGo() {
 		return
 	}
 	disk := app.shown[sel]
-	if !confirm.Accepted(send(app.check, bmGetCheck) == 1, windowText(app.edit)) {
-		alert("Marque a caixa e digite APAGAR. Disco: " + disk.Model + ", " + diskfilter.FormatBytes(disk.SizeBytes) + ".")
+	if !confirm.Accepted(send(app.check, bmGetCheck) == 1, windowText(app.edit), windowText(app.identity), disk) {
+		alert("Marque a caixa, digite APAGAR e também o tamanho, a letra ou o nome deste disco: " + disk.Model + ", " + diskfilter.FormatBytes(disk.SizeBytes) + ".")
+		return
+	}
+	if diskfilter.NeedsExtra(disk) {
+		enterExtra(disk)
 		return
 	}
 	setBusy(true)
-	go install(disk)
+	go install(disk, false)
 }
 
-func install(disk diskfilter.Facts) {
+func enterExtra(disk diskfilter.Facts) {
+	app.extraOn = true
+	app.extraReady = false
+	app.extraDisk = disk
+	app.extraStart = time.Now()
+	setText(app.extraBody, diskfilter.ExtraSentence(disk.SizeBytes))
+	setText(app.extraEdit, "")
+	setText(app.extraCount, "Espere 5 segundos. Leia o que será apagado.")
+	pEnableWindow.Call(app.extraGo, 0)
+	showCtrl(app.extraPanel, true)
+	go countdown(app.extraStart)
+}
+
+func leaveExtra() {
+	app.extraOn = false
+	app.extraReady = false
+	showCtrl(app.extraPanel, false)
+}
+
+func countdown(started time.Time) {
+	for left := int(diskfilter.ExtraWait / time.Second); left >= 1; left-- {
+		lock()
+		same := app.extraOn && app.extraStart.Equal(started)
+		unlock()
+		if !same {
+			return
+		}
+		lock()
+		app.extraReady = false
+		unlock()
+		post(wmTick)
+		time.Sleep(time.Second)
+	}
+	lock()
+	same := app.extraOn && app.extraStart.Equal(started)
+	if same {
+		app.extraReady = diskfilter.WaitDone(started, time.Now())
+	}
+	unlock()
+	if same {
+		post(wmTick)
+	}
+}
+
+func paintCountdown() {
+	if !app.extraOn {
+		return
+	}
+	if app.extraReady {
+		setText(app.extraCount, "Digite a frase vermelha, exatamente como está.")
+		pEnableWindow.Call(app.extraGo, 1)
+		return
+	}
+	left := int(diskfilter.ExtraWait/time.Second) - int(time.Since(app.extraStart)/time.Second)
+	if left < 1 {
+		left = 1
+	}
+	setText(app.extraCount, fmt.Sprintf("Espere %d segundos antes de confirmar.", left))
+	pEnableWindow.Call(app.extraGo, 0)
+}
+
+func confirmExtra() {
+	if !app.extraOn || !app.extraReady || !diskfilter.WaitDone(app.extraStart, time.Now()) {
+		alert("Espere a contagem terminar.")
+		return
+	}
+	want := diskfilter.ExtraSentence(app.extraDisk.SizeBytes)
+	if strings.TrimSpace(windowText(app.extraEdit)) != want {
+		alert("Digite exatamente: " + want)
+		return
+	}
+	disk := app.extraDisk
+	leaveExtra()
+	setBusy(true)
+	go install(disk, true)
+}
+
+func showCtrl(hwnd uintptr, on bool) {
+	cmd := uintptr(0)
+	if on {
+		cmd = swShow
+	}
+	pShowWindow.Call(hwnd, cmd)
+}
+
+func install(disk diskfilter.Facts, extra bool) {
 	defer post(wmIdle)
 	setUI("Versão", "Buscando a ISO mais recente…", 0)
 	plan, err := loadPlan()
@@ -588,7 +739,8 @@ func install(disk diskfilter.Facts) {
 	setUI(copytext.PhaseVerifyDownload, copytext.PhaseVerifyDownload, 100)
 	task := job.File{
 		IsoPath: isoPath, SHA256: plan.SHA256, Size: plan.Size,
-		DiskNumber: disk.Number, Model: disk.Model, StatusPath: statusPath,
+		DiskNumber: disk.Number, Model: disk.Model, Serial: disk.Serial,
+		DiskBytes: disk.SizeBytes, ExtraConfirmed: extra, StatusPath: statusPath,
 	}
 	jobPath := filepath.Join(job.Dir(), "gravar.json")
 	if err := job.Write(jobPath, task); err != nil {
@@ -695,8 +847,10 @@ func setBusy(v bool) {
 	if v {
 		en = 0
 	}
-	for _, h := range []uintptr{app.goBtn, app.refresh, app.list, app.edit, app.check} {
-		pEnableWindow.Call(h, en)
+	for _, h := range []uintptr{app.goBtn, app.refresh, app.list, app.edit, app.identity, app.check, app.external, app.extraBack} {
+		if h != 0 {
+			pEnableWindow.Call(h, en)
+		}
 	}
 }
 

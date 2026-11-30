@@ -9,61 +9,88 @@ func disk(bus string, removable, external, system, boot bool, size uint64) Facts
 	}
 }
 
-func TestListableOnlyExternal(t *testing.T) {
-	if !Listable(disk("usb", false, false, false, false, 8<<30)) {
-		t.Fatal("USB fixo (HD de gaveta) deve aparecer")
+func TestDefaultListIsOnlyRemovable(t *testing.T) {
+	flash := disk("usb", true, false, false, false, 16<<30)
+	if !Visible(flash, false) || !IsFlash(flash) {
+		t.Fatal("pendrive USB removível deve aparecer")
 	}
-	if !Listable(disk("scsi", true, false, false, false, 8<<30)) {
-		t.Fatal("removível deve aparecer")
+	hd := disk("usb", false, true, false, false, 466<<30)
+	if Visible(hd, false) {
+		t.Fatal("HD externo de 466 GB não pode aparecer por padrão")
 	}
-	if !Listable(disk("sd", false, false, false, false, 32<<30)) {
-		t.Fatal("SD deve aparecer")
+	if !Visible(hd, true) || !IsExternalDrive(hd) {
+		t.Fatal("HD externo aparece só com a opção ligada")
 	}
-	if !Listable(disk("mmc", false, false, false, false, 32<<30)) {
-		t.Fatal("MMC deve aparecer")
+	fixedUSB := disk("usb", false, false, false, false, 32<<30)
+	if Visible(fixedUSB, false) || !Visible(fixedUSB, true) {
+		t.Fatal("USB não removível fica atrás da opção de HD/SSD")
 	}
-	if Listable(disk("nvme", false, false, false, false, 512<<30)) {
-		t.Fatal("NVMe interno não pode aparecer")
+	sd := disk("sd", true, false, false, false, 32<<30)
+	if !Visible(sd, false) {
+		t.Fatal("cartão SD removível deve aparecer")
 	}
-	if Listable(disk("sata", false, false, false, false, 512<<30)) {
-		t.Fatal("SATA interno não pode aparecer")
+	if Visible(disk("nvme", false, false, false, false, 512<<30), true) {
+		t.Fatal("NVMe interno não entra nem com a opção")
 	}
-	if Listable(disk("usb", true, false, false, false, 0)) {
+	if Visible(disk("sata", false, false, false, false, 512<<30), true) {
+		t.Fatal("SATA interno não entra nem com a opção")
+	}
+	if Visible(disk("usb", true, false, false, false, 0), false) {
 		t.Fatal("tamanho zero não entra")
 	}
 }
 
-func TestNeverSystemOrBoot(t *testing.T) {
+func TestNeverSystemBootOrWindowsVolume(t *testing.T) {
 	cases := []Facts{
-		disk("usb", true, true, true, false, 32<<30),
-		disk("usb", true, true, false, true, 32<<30),
-		disk("sd", true, true, true, true, 8<<30),
-		{Number: 0, Bus: "usb", Removable: true, SizeBytes: 8 << 30, System: true},
+		disk("usb", true, false, true, false, 32<<30),
+		disk("usb", true, false, false, true, 16<<30),
+		disk("sd", true, false, true, true, 8<<30),
+		{Number: 2, Bus: "usb", Removable: true, SizeBytes: 16 << 30, WindowsVolume: true},
+		{Number: 3, Bus: "usb", External: true, SizeBytes: 466 << 30, WindowsVolume: true},
 	}
 	for _, f := range cases {
-		if Listable(f) || Writable(f) {
-			t.Fatalf("disco de sistema/boot foi aceito: %+v", f)
+		if Visible(f, true) || IsFlash(f) || IsExternalDrive(f) {
+			t.Fatalf("disco protegido foi aceito: %+v", f)
 		}
 	}
 	virt := Classify("Msft Virtual Disk", "SCSI", "Fixed hard disk media", `SCSI\DISK&VEN_MSFT&PROD_VIRTUAL`, false, false)
 	virt.Number = 2
 	virt.SizeBytes = 8 << 30
-	if Listable(virt) || Writable(virt) {
+	if Visible(virt, true) {
 		t.Fatal("disco virtual não pode ser gravado")
 	}
 }
 
-func TestClassifyUSBExternal(t *testing.T) {
+func TestClassifyExternalIsHiddenByDefault(t *testing.T) {
 	f := Classify("Samsung PSSD", "USB", "External hard disk media", `USB\VID_04E8&PID_61F5`, false, false)
 	f.Number = 3
 	f.SizeBytes = 500 << 30
-	if f.Bus != "usb" || !f.External || !Listable(f) {
+	if f.Bus != "usb" || !f.External || f.Removable {
 		t.Fatalf("classificação = %+v", f)
 	}
-	internal := Classify("WDC", "IDE", "Fixed hard disk media", `SCSI\DISK&VEN_WDC`, false, false)
-	internal.Number = 0
-	internal.SizeBytes = 1 << 40
-	if Listable(internal) {
-		t.Fatal("HD interno classificado como gravável")
+	if Visible(f, false) || !Visible(f, true) || !NeedsExtra(f) {
+		t.Fatal("HD externo precisa da opção e da confirmação extra")
+	}
+	stick := Classify("Cruzer", "USB", "Removable Media", `USB\VID_0781`, false, false)
+	stick.Number = 1
+	stick.SizeBytes = 16 << 30
+	if !IsFlash(stick) || !Visible(stick, false) || NeedsExtra(stick) {
+		t.Fatalf("pendrive = %+v", stick)
+	}
+}
+
+func TestLargeThreshold(t *testing.T) {
+	small := disk("usb", true, false, false, false, LargeDisk)
+	if NeedsExtra(small) {
+		t.Fatal("exatamente 128 GiB removível não pede a tela extra")
+	}
+	big := small
+	big.SizeBytes = LargeDisk + 1
+	if !NeedsExtra(big) || !Visible(big, false) {
+		t.Fatal("acima de 128 GiB pede confirmação extra e ainda é pendrive")
+	}
+	pocket := disk("usb", false, true, false, false, 32<<30)
+	if !NeedsExtra(pocket) {
+		t.Fatal("HD externo pequeno também pede a tela extra")
 	}
 }

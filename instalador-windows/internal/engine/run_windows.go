@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/vinicon14/yami-site/instalador-windows/internal/copytext"
+	"github.com/vinicon14/yami-site/instalador-windows/internal/diskfilter"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/ext4"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/job"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/partition"
@@ -31,7 +32,12 @@ func Run(path string) int {
 		return fail("A gravação não está em modo administrador. Nada foi apagado.")
 	}
 	_ = job.Write(task.StatusPath, job.Status{Phase: job.PhaseWrite, Message: "Conferindo o disco…", Percent: 0})
-	if _, err := windisk.FindWritable(task.DiskNumber, task.Model); err != nil {
+	sel := diskfilter.Selection{
+		Number: task.DiskNumber, Model: task.Model, Serial: task.Serial,
+		SizeBytes: task.DiskBytes, ExtraConfirmed: task.ExtraConfirmed,
+	}
+	live, err := windisk.Recheck(sel)
+	if err != nil {
 		return fail(err.Error())
 	}
 	iso, err := os.Open(task.IsoPath)
@@ -52,6 +58,9 @@ func Run(path string) int {
 		return fail(err.Error())
 	}
 	defer disk.Close()
+	if err := diskfilter.AllowWrite(live, sel, uint64(disk.Length())); err != nil {
+		return fail(err.Error())
+	}
 	if disk.Length() < task.Size+partition.MinPartitionBytes+1<<20 {
 		return fail("Este disco é pequeno demais para a ISO e a partição de persistência. Nada foi apagado.")
 	}

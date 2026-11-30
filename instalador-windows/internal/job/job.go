@@ -17,12 +17,15 @@ const (
 )
 
 type File struct {
-	IsoPath    string `json:"isoPath"`
-	SHA256     string `json:"sha256"`
-	Size       int64  `json:"size"`
-	DiskNumber int    `json:"diskNumber"`
-	Model      string `json:"model"`
-	StatusPath string `json:"statusPath"`
+	IsoPath        string `json:"isoPath"`
+	SHA256         string `json:"sha256"`
+	Size           int64  `json:"size"`
+	DiskNumber     int    `json:"diskNumber"`
+	Model          string `json:"model"`
+	Serial         string `json:"serial"`
+	DiskBytes      uint64 `json:"diskBytes"`
+	ExtraConfirmed bool   `json:"extraConfirmed"`
+	StatusPath     string `json:"statusPath"`
 }
 
 type Status struct {

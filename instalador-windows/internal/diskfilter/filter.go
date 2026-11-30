@@ -1,42 +1,98 @@
-// Filtro de discos. O disco em que o Windows está instalado ou de onde ele
-// inicia nunca pode ser escolhido, mesmo que alguém marque outro modo.
+// Filtro de discos. Pendrive e cartão aparecem sozinhos. HD e SSD externos
+// só entram se a pessoa pedir, e o disco do Windows nunca entra.
 package diskfilter
 
 import "strings"
 
+// LargeDisk é o limite a partir do qual a gravação pede a confirmação extra.
+// O valor é exclusivo: um disco deste tamanho ainda não é "grande".
+const LargeDisk = 128 << 30
+
+type Volume struct {
+	Letter     string
+	Label      string
+	FileSystem string
+	Size       uint64
+	Free       uint64
+}
+
+func (v Volume) Used() uint64 {
+	if v.Size < v.Free {
+		return 0
+	}
+	return v.Size - v.Free
+}
+
+type Partition struct {
+	Index int
+	Type  string
+	Size  uint64
+	Boot  bool
+}
+
 type Facts struct {
-	Number    int
-	Model     string
-	SizeBytes uint64
-	// Bus é um nome curto: usb, sd, mmc, 1394, scsi, sata, nvme, ide, virtual, outro.
-	Bus       string
-	Removable bool
-	External  bool
-	Virtual   bool
-	System    bool
-	Boot      bool
+	Number        int
+	Model         string
+	Serial        string
+	SizeBytes     uint64
+	Bus           string
+	Removable     bool
+	External      bool
+	Virtual       bool
+	System        bool
+	Boot          bool
+	WindowsVolume bool
+	Volumes       []Volume
+	Partitions    []Partition
 }
 
 func (f Facts) blocked() bool {
-	return f.System || f.Boot || f.Number < 0 || f.Virtual
+	return f.System || f.Boot || f.WindowsVolume || f.Virtual || f.Number < 0
 }
 
-// Listable é o que a janela mostra por padrão: só USB, cartão e disco externo.
-func Listable(f Facts) bool {
-	if f.blocked() || f.SizeBytes == 0 {
+// IsFlash é pendrive ou cartão: USB, SD ou MMC com mídia removível.
+func IsFlash(f Facts) bool {
+	if f.blocked() || f.SizeBytes == 0 || f.External || !f.Removable {
 		return false
 	}
 	switch f.Bus {
-	case "usb", "sd", "mmc", "1394":
+	case "usb", "sd", "mmc":
 		return true
+	default:
+		return false
 	}
-	return f.Removable || f.External
 }
 
-// Writable repete a trava. Um disco interno não entra, e o disco do Windows
-// não entra nem quando Removable/External estão ligados.
-func Writable(f Facts) bool {
-	return Listable(f)
+// IsExternalDrive é HD ou SSD ligado por fora, sem ser mídia removível.
+func IsExternalDrive(f Facts) bool {
+	if f.blocked() || f.SizeBytes == 0 || IsFlash(f) {
+		return false
+	}
+	if f.External {
+		return true
+	}
+	switch f.Bus {
+	case "usb", "sd", "mmc", "1394":
+		return !f.Removable
+	default:
+		return false
+	}
+}
+
+// Visible é o que a lista mostra. showExternal revela HD/SSD externos.
+func Visible(f Facts, showExternal bool) bool {
+	if IsFlash(f) {
+		return true
+	}
+	return showExternal && IsExternalDrive(f)
+}
+
+// NeedsExtra vale para disco grande ou que não é pendrive/cartão.
+func NeedsExtra(f Facts) bool {
+	if f.SizeBytes > LargeDisk {
+		return true
+	}
+	return !IsFlash(f)
 }
 
 func Classify(model, iface, media, pnp string, system, boot bool) Facts {
