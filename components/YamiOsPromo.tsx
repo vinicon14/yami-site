@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BuyButton } from "@/components/BuyButton";
 import { IsoDownloader } from "@/components/IsoDownloader";
+import { OsInstallerButton } from "@/components/OsInstallerButton";
 import { formatPriceBrl } from "@/lib/config";
 import { ACCEPTED_PAYMENT_COPY } from "@/lib/mp-checkout";
 import { YAMI_OS_NAME, yamiOsPromoCopy } from "@/lib/yamios/brand";
@@ -22,14 +23,21 @@ export function YamiOsPromo({ source }: { source: IsoManifestSource }) {
             {copy.windowsOffer} Pagamento único de {price}. {ACCEPTED_PAYMENT_COPY}
           </p>
           <div className="cta-row mt-6">
+            <OsInstallerButton />
             <BuyButton />
             <Link data-magnetic href="/precos" className="btn-ghost">
               Ver o preço
             </Link>
+            <Link data-magnetic href="/instalar-yami-os" className="btn-ghost">
+              Ver o passo a passo
+            </Link>
           </div>
         </div>
         <div className="reveal min-w-0">
-          <IsoDownloader source={source} />
+          <details className="card p-5">
+            <summary className="cursor-pointer text-sm font-medium">Opção avançada: baixar a ISO</summary>
+            <IsoDownloader source={source} />
+          </details>
         </div>
       </div>
     </section>

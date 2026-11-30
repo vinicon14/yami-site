@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyButton";
+import { OsInstallerButton } from "@/components/OsInstallerButton";
 import { BOOT_MENU_KEYS } from "@/lib/install-guide";
 import { formatByteSize, publicIsoHref, resolveSingleFileIso } from "@/lib/yamios/iso-downloader";
 import { YAMI_OS_NAME } from "@/lib/yamios/brand";
@@ -130,6 +131,7 @@ export function InstallGuide({ source }: { source: GuideSource }) {
   const versionBits = [source.versao, source.build, source.iso?.kernel].filter(Boolean).join(" · ");
 
   const steps = [
+    ["#instalador", "Instalador"],
     ["#baixar", "1. Baixar"],
     ["#juntar", joins ? "2. Juntar e conferir" : "2. Conferir"],
     ["#pendrive", "3. Gravar o pendrive"],
@@ -144,8 +146,8 @@ export function InstallGuide({ source }: { source: GuideSource }) {
         Instalar o {YAMI_OS_NAME}
       </h1>
       <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">
-        Este passo a passo é para quem nunca instalou um sistema. São cinco etapas: baixar, conferir,
-        gravar um pendrive, ligar o computador por ele e responder o que o próprio {YAMI_OS_NAME} perguntar.
+        O jeito fácil, no Windows, é o instalador: ele baixa a ISO, grava o pendrive, confere e cria a persistência.
+        A ISO continua aqui como alternativa, para quem prefere gravar na mão.
       </p>
       {versionBits ? <p className="mt-3 text-sm text-muted">{versionBits}</p> : null}
       {isoSize > 0 ? (
@@ -168,8 +170,28 @@ export function InstallGuide({ source }: { source: GuideSource }) {
       </nav>
 
       <div className="mt-8 space-y-6">
+        <section id="instalador" className="card scroll-mt-24 p-5">
+          <h2 className="text-2xl font-semibold tracking-tight text-balance">O jeito fácil: instalador para Windows</h2>
+          <p className="mt-3 text-sm leading-relaxed sm:text-base">
+            Abra o programa, escolha o pendrive e espere. Ele baixa a versão mais recente, grava a ISO no disco inteiro, confere o código e cria a persistência. A janela abre sem pedir senha de administrador. O Windows pede permissão só na hora de gravar.
+          </p>
+          <div className="cta-row mt-4">
+            <OsInstallerButton />
+          </div>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+            <li>Baixe e abra o instalador.</li>
+            <li>Escolha o pendrive. O disco do Windows não aparece na lista.</li>
+            <li>Confira o modelo e o tamanho, marque a caixa e digite APAGAR.</li>
+            <li>Aceite a permissão de administrador quando a gravação for começar.</li>
+            <li>No fim, a mensagem é: Pronto! Reinicie o computador e aperte F12 (ou a tecla de boot do seu PC) para iniciar o YAMI OS.</li>
+          </ol>
+        </section>
+
         <section id="baixar" className="card scroll-mt-24 p-5">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">1. Baixar o sistema</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-balance">Alternativa: 1. Baixar a ISO</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Este caminho é para quem não vai usar o instalador. A ISO é a mesma que o programa grava.
+          </p>
           {single ? (
             <div className="mt-3 rounded-lg border border-accent/40 p-4" data-iso-single="ready">
               <p className="text-sm leading-relaxed sm:text-base">
@@ -302,6 +324,9 @@ export function InstallGuide({ source }: { source: GuideSource }) {
 
         <section id="pendrive" className="card scroll-mt-24 p-5">
           <h2 className="text-2xl font-semibold tracking-tight text-balance">3. Gravar o pendrive</h2>
+          <p className="mt-3 text-sm leading-relaxed sm:text-base">
+            Se você usou o instalador, este passo já foi feito. O que segue é a alternativa manual.
+          </p>
           <p className="mt-3 text-sm leading-relaxed sm:text-base">
             Use um pendrive maior do que a ISO{isoSize > 0 ? ` (${formatByteSize(isoSize)})` : ""}. Gravar apaga o que estiver nele. Copie seus arquivos para outro lugar antes.
           </p>

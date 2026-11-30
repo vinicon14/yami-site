@@ -44,6 +44,10 @@ next-env.d.ts
 # local git worktrees
 /.worktrees/
 
+# instalador Windows gerado localmente
+/instalador-windows/dist/
+/instalador-windows/**/*.syso
+
 # local database
 /data
 *.db
