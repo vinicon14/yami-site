@@ -102,35 +102,33 @@ describe("baixador gratuito da ISO", () => {
     expect(html).toContain('data-iso-offer="soon"');
   });
 
-  it("ativa os arquivos reais da ISO 1.0.0 publicados na Release oficial", () => {
-    expect(raw.versao).toBe("1.0.0");
+  it("ativa a ISO publicada no manifesto oficial", () => {
+    expect(raw.versao).toBe("2.0.1");
     expect(raw.iso.partes).toHaveLength(2);
-    expect(raw.iso.sha256).toBe("");
+    expect(raw.iso.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(raw.iso.tamanho).toBe(3318644736);
 
     const offer = resolveFreeIsoDownload(raw);
     expect(offer.active).toBe(true);
     if (!offer.active) return;
-    expect(offer.version).toBe("1.0.0");
-    expect(offer.parts.map((part) => part.href)).toEqual([
-      "https://github.com/vinicon14/yamios-releases/releases/download/v1.0.0/yami-os-1.0.0.iso.parte01",
-      "https://github.com/vinicon14/yamios-releases/releases/download/v1.0.0/yami-os-1.0.0.iso.parte02",
-    ]);
-    expect(offer.parts.map((part) => part.sha256)).toEqual([PART_A, PART_B].map((_, i) => raw.iso.partes[i].sha256));
+    expect(offer.version).toBe(raw.versao);
+    expect(offer.parts.map((part) => part.href)).toEqual(
+      raw.iso.partes.map((part) => releaseAssetUrl(raw.versao, part.arquivo)),
+    );
 
     const promo = renderToStaticMarkup(<YamiOsPromo source={raw} />);
     expect(promo).toContain("O YAMI OS é de graça para baixar");
+    expect(promo).toContain("Como instalar");
     expect(promo).toContain('data-iso-offer="ready"');
-    expect(promo).toContain("yami-os-1.0.0.iso.parte01");
-    expect(promo).toContain("yami-os-1.0.0.iso.parte02");
+    for (const part of raw.iso.partes) expect(promo).toContain(part.arquivo);
     expect(promo).not.toContain("/api/yamios/iso");
 
     const page = renderToStaticMarkup(<IsoDownloader source={raw} />);
     expect(page).toContain("Download gratuito");
-    expect(page).toContain("yami-os-1.0.0.iso.parte01");
-    expect(page).toContain("yami-os-1.0.0.iso.parte02");
-    expect(page).toContain("O SHA-256 da ISO montada não foi informado.");
-    expect(page).not.toContain("SHA-256 da ISO: </p>");
+    for (const part of raw.iso.partes) expect(page).toContain(part.arquivo);
+    expect(page).toContain(raw.iso.sha256);
+    expect(page).not.toContain("não foi informado");
+    expect(page).not.toContain("/api/yamios/iso");
   });
 
   it("não libera a 1.1.0 se a ISO ainda aponta para o caminho com licença", () => {

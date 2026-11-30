@@ -10,6 +10,7 @@ import {
 } from "@/lib/config";
 import { getStore } from "@/lib/db";
 import { ensureCheckoutAccount } from "@/lib/checkout-account";
+import { checkoutError } from "@/lib/checkout-response";
 import {
   buildPreferencePayload,
   checkoutInitPoint,
@@ -46,7 +47,7 @@ function sameOrigin(req: Request): boolean {
 export async function POST(req: Request) {
   try {
     if (!sameOrigin(req)) {
-      return NextResponse.json({ error: "origem inválida" }, { status: 403 });
+      return checkoutError(req, "origem inválida", 403);
     }
 
     const contentType = req.headers.get("content-type") ?? "";
@@ -70,10 +71,10 @@ export async function POST(req: Request) {
     }
 
     if (!isValidEmail(email)) {
-      return NextResponse.json({ error: "informe um e-mail válido" }, { status: 400 });
+      return checkoutError(req, "Informe um e-mail válido.", 400);
     }
     if (!accepted) {
-      return NextResponse.json({ error: "aceite os termos para continuar" }, { status: 400 });
+      return checkoutError(req, "Aceite os termos para continuar.", 400);
     }
 
     const price = getPriceBrl();
@@ -97,12 +98,10 @@ export async function POST(req: Request) {
 
     if (!chargesEnabled()) {
       if (getMpMode() === "production") {
-        return NextResponse.json(
-          {
-            error:
-              "Cobrança real está ligada, mas o token do Mercado Pago ou o segredo do webhook (MP_WEBHOOK_SECRET) não estão configurados neste ambiente.",
-          },
-          { status: 503 },
+        return checkoutError(
+          req,
+          "A cobrança real está ligada, mas o pagamento não está configurado neste ambiente. Tente de novo mais tarde.",
+          503,
         );
       }
       // Modo teste: não chama a API do Mercado Pago.
@@ -127,11 +126,17 @@ export async function POST(req: Request) {
     const message = err instanceof Error ? err.message : "falha no checkout";
     // Nunca incluir tokens ou corpos de API.
     console.error("checkout_failed", message);
-    return NextResponse.json(
-      {
-        error: `Não foi possível iniciar o pagamento de ${formatPriceBrl()}. Tente de novo em instantes.`,
-      },
-      { status: 500 },
+    if (message === "senha_invalida") {
+      return checkoutError(
+        req,
+        "Para criar a conta, a senha precisa ter entre 8 e 128 caracteres. Se você já tem conta, deixe a senha em branco.",
+        400,
+      );
+    }
+    return checkoutError(
+      req,
+      `Não foi possível iniciar o pagamento de ${formatPriceBrl()}. Tente de novo em instantes.`,
+      500,
     );
   }
 }

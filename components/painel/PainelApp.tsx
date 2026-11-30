@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { explainUserError } from "@/lib/user-messages";
 
 type Device = {
   id: string;
@@ -108,6 +109,7 @@ export function PainelApp({
   const [forageOn, setForageOn] = useState<boolean | null>(null);
   const [forageLog, setForageLog] = useState<string[]>([]);
   const [code, setCode] = useState("");
+  const [pairing, setPairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -316,18 +318,25 @@ export function PainelApp({
   async function confirmPair(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/pairing/confirm", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, deviceName: "PC de casa" }),
-    });
-    const data = (await res.json()) as { error?: string; device?: { id: string } };
-    if (!res.ok) {
-      setError(data.error ?? "não foi possível parear");
-      return;
+    setPairing(true);
+    try {
+      const res = await fetch("/api/pairing/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, deviceName: "PC de casa" }),
+      });
+      const data = (await res.json()) as { error?: string; device?: { id: string } };
+      if (!res.ok) {
+        setError(explainUserError(data.error, "Não foi possível parear."));
+        return;
+      }
+      setCode("");
+      if (data.device?.id) setDeviceId(data.device.id);
+    } catch {
+      setError("Falha de rede. Tente de novo.");
+    } finally {
+      setPairing(false);
     }
-    setCode("");
-    if (data.device?.id) setDeviceId(data.device.id);
   }
 
   const forageLabel =
@@ -418,6 +427,32 @@ export function PainelApp({
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col bg-canvas">
+          {devices.filter((d) => !d.revoked).length === 0 && tab !== "config" ? (
+            <div className="border-b border-line px-5 py-4">
+              <h1 className="text-lg font-semibold">Parear o PC de casa</h1>
+              <p className="mt-1 max-w-lg text-sm text-muted">
+                Abra a YAMI no computador, peça o código de 6 caracteres e digite aqui.
+              </p>
+              <form onSubmit={confirmPair} className="mt-4 flex flex-wrap items-end gap-3">
+                <div>
+                  <label htmlFor="pair-code-main" className="kicker">
+                    Código do aplicativo
+                  </label>
+                  <input
+                    id="pair-code-main"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                    maxLength={8}
+                    className="field mt-1 w-40 font-mono tracking-widest"
+                    autoComplete="one-time-code"
+                  />
+                </div>
+                <button type="submit" className="btn-primary" disabled={pairing} aria-busy={pairing}>
+                  {pairing ? "Pareando…" : "Parear"}
+                </button>
+              </form>
+            </div>
+          ) : null}
           {tab === "conversas" && (
             <>
               <div className="flex-1 space-y-3 overflow-y-auto p-5">
@@ -441,7 +476,11 @@ export function PainelApp({
               </div>
               <form onSubmit={onChat} className="border-t border-line p-4">
                 <div className="flex gap-2">
+                  <label className="sr-only" htmlFor="painel-mensagem">
+                    Mensagem para a YAMI
+                  </label>
                   <input
+                    id="painel-mensagem"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder={online ? "Escreva para a YAMI…" : "A mensagem vai para a fila até o PC voltar"}
@@ -502,8 +541,8 @@ export function PainelApp({
                     className="field mt-1 w-40 font-mono tracking-widest"
                   />
                 </div>
-                <button type="submit" className="btn-primary">
-                  Parear
+                <button type="submit" className="btn-primary" disabled={pairing} aria-busy={pairing}>
+                  {pairing ? "Pareando…" : "Parear"}
                 </button>
               </form>
               <p className="mt-8 text-sm">

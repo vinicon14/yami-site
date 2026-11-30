@@ -5,17 +5,26 @@ import { hashSecret } from "@/lib/auth";
 import { getSessionUser, readSessionCookie } from "@/lib/auth";
 import { clientIp, jsonError, sameOrigin } from "@/lib/http";
 import { LICENSE_MISSING_HINT, LICENSE_MISSING_TITLE, userHasPaidLicense } from "@/lib/license-gate";
+import { pairingLoginPath, pairingPagePath } from "@/lib/pairing-navigation";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+function wantsDocument(req: Request): boolean {
+  if (req.headers.get("sec-fetch-dest") === "document") return true;
+  return (req.headers.get("accept") ?? "").includes("text/html");
+}
 
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token") ?? "";
   if (!token) return jsonError("token ausente", 400);
   const current = await getSessionUser(readSessionCookie(req));
   if (!current) {
-    return NextResponse.redirect(new URL(`/entrar?next=/parear&token=${encodeURIComponent(token)}`, req.url));
+    return NextResponse.redirect(new URL(pairingLoginPath(token), req.url));
+  }
+  if (wantsDocument(req)) {
+    return NextResponse.redirect(new URL(pairingPagePath(token), req.url));
   }
   const store = await getStore();
   const row = await store.getPairingByConfirmHash(hashSecret(token));

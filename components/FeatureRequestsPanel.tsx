@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { upload } from "@vercel/blob/client";
 import type { FeatureRequestStatus } from "@/lib/db/types";
 import type { PublicFeatureRequest } from "@/lib/feature-requests";
+import { explainUserError } from "@/lib/user-messages";
 
 export function statusLabel(status: FeatureRequestStatus): string {
   const map: Record<FeatureRequestStatus, string> = {
@@ -25,6 +26,7 @@ export function FeatureRequestsPanel({ items }: { items: PublicFeatureRequest[] 
   const [category, setCategory] = useState("geral");
   const [fileMeta, setFileMeta] = useState<{ name: string; size: number; sha256: string; pathname: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
 
   async function sha256File(selected: File): Promise<string> {
@@ -65,30 +67,37 @@ export function FeatureRequestsPanel({ items }: { items: PublicFeatureRequest[] 
   async function create(event: FormEvent) {
     event.preventDefault();
     setMessage("");
-    const res = await fetch("/api/conta/requests", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        title,
-        description,
-        category,
-        fileName: fileMeta?.name ?? null,
-        fileSize: fileMeta?.size ?? null,
-        fileSha256: fileMeta?.sha256 ?? null,
-        fileBlobPathname: fileMeta?.pathname ?? null,
-        appVersion: fileMeta ? "1.0.0" : null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setMessage(data.error ?? "Não foi possível enviar.");
-      return;
+    setSending(true);
+    try {
+      const res = await fetch("/api/conta/requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          category,
+          fileName: fileMeta?.name ?? null,
+          fileSize: fileMeta?.size ?? null,
+          fileSha256: fileMeta?.sha256 ?? null,
+          fileBlobPathname: fileMeta?.pathname ?? null,
+          appVersion: fileMeta ? "1.0.0" : null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage(explainUserError(data.error, "Não foi possível enviar."));
+        return;
+      }
+      setTitle("");
+      setDescription("");
+      setFileMeta(null);
+      setMessage("Solicitação enviada.");
+      router.refresh();
+    } catch {
+      setMessage("Falha de rede. Tente de novo.");
+    } finally {
+      setSending(false);
     }
-    setTitle("");
-    setDescription("");
-    setFileMeta(null);
-    setMessage("Solicitação enviada.");
-    router.refresh();
   }
 
   return (
@@ -96,12 +105,26 @@ export function FeatureRequestsPanel({ items }: { items: PublicFeatureRequest[] 
       <h2 className="text-2xl font-semibold">Solicitações</h2>
       <p className="mt-2 text-sm text-muted">Envie ideias e acompanhe a aprovação. Para publicar um app na loja, use Meus apps: ele fica disponível para você na hora e só vai para todo mundo depois da revisão.</p>
       <form onSubmit={create} className="card mt-4 space-y-3 p-4">
-        <input className="field w-full" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título" maxLength={120} required />
-        <input className="field w-full" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Categoria" maxLength={32} required />
-        <textarea className="field w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Descreva sua solicitação" maxLength={4000} required />
-        <input className="field w-full" type="file" accept=".AppImage,.tar.zst" onChange={(e) => void handleFileChange(e)} disabled={uploading} />
+        <label className="block text-sm" htmlFor="pedido-titulo">
+          <span className="text-muted">Título</span>
+          <input id="pedido-titulo" className="field mt-1 w-full" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required />
+        </label>
+        <label className="block text-sm" htmlFor="pedido-categoria">
+          <span className="text-muted">Categoria</span>
+          <input id="pedido-categoria" className="field mt-1 w-full" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={32} required />
+        </label>
+        <label className="block text-sm" htmlFor="pedido-descricao">
+          <span className="text-muted">Descrição</span>
+          <textarea id="pedido-descricao" className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} required />
+        </label>
+        <label className="block text-sm" htmlFor="pedido-arquivo">
+          <span className="text-muted">Arquivo (opcional)</span>
+          <input id="pedido-arquivo" className="field mt-1 w-full" type="file" accept=".AppImage,.tar.zst" onChange={(e) => void handleFileChange(e)} disabled={uploading} />
+        </label>
         {fileMeta ? <p className="text-xs text-muted">{fileMeta.name} · {fileMeta.size} bytes · SHA-256 conferido</p> : null}
-        <button className="btn-primary" type="submit" disabled={uploading}>{uploading ? "Enviando arquivo…" : "Enviar solicitação"}</button>
+        <button className="btn-primary" type="submit" disabled={uploading || sending} aria-busy={uploading || sending}>
+          {uploading ? "Enviando arquivo…" : sending ? "Enviando…" : "Enviar solicitação"}
+        </button>
         {message ? <p className="text-sm" role="status">{message}</p> : null}
       </form>
       <ul className="mt-6 space-y-3">

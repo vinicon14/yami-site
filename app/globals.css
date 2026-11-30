@@ -339,6 +339,28 @@ label {
   min-height: 44px;
 }
 
+.nav-current {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 80;
+  transform: translateY(-150%);
+  border-radius: var(--radius-lg);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  padding: 0.55rem 0.9rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 .menu-button {
   display: inline-flex;
   align-items: center;

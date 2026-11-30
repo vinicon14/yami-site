@@ -2,8 +2,9 @@
 
 import { CopyButton } from "./CopyButton";
 import { LicenseRequired } from "./LicenseRequired";
+import { auditActionLabel, explainUserError, orderStatusLabel } from "@/lib/user-messages";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 
 type License = { id: string; key: string; orderId: string; createdAt: string };
@@ -28,11 +29,13 @@ export function pairingButtonText(hasPending: boolean): string {
 }
 
 export function AccountPanel({
+  name,
   licenses,
   orders,
   devices,
   audit,
 }: {
+  name?: string | null;
   licenses: License[];
   orders: Order[];
   devices: Device[];
@@ -44,11 +47,14 @@ export function AccountPanel({
   const [downloadExpires, setDownloadExpires] = useState<string | null>(null);
   const [apkReady, setApkReady] = useState(true);
   const [deviceName, setDeviceName] = useState("PC de casa");
+  const [pairCode, setPairCode] = useState("");
   const [hasPendingPairing, setHasPendingPairing] = useState(false);
-  const [accountName, setAccountName] = useState("");
+  const [accountName, setAccountName] = useState(name ?? "");
   const [accountPassword, setAccountPassword] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
 
   async function logout() {
+    setBusy("logout");
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
@@ -56,6 +62,7 @@ export function AccountPanel({
 
   async function newLink(orderId: string) {
     setMsg(null);
+    setBusy("download");
     const res = await fetch("/api/auth/download-link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -67,8 +74,9 @@ export function AccountPanel({
       expiresAt?: string;
       apkComingSoon?: boolean;
     };
+    setBusy(null);
     if (!res.ok) {
-      setMsg(data.error ?? "não foi possível emitir o link");
+      setMsg(explainUserError(data.error, "Não foi possível emitir o link."));
       return;
     }
     setDownloadToken(data.token ?? null);
@@ -79,29 +87,57 @@ export function AccountPanel({
 
   async function sendPairingLink() {
     setMsg(null);
+    setBusy("pair-email");
     const res = await fetch("/api/pairing/email/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "", deviceName }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await res.json()) as { error?: string; emailDelivery?: string };
+    setBusy(null);
     if (!res.ok) {
-      setMsg(data.error ?? "Não foi possível enviar o link.");
+      setMsg(explainUserError(data.error, "Não foi possível enviar o link."));
       return;
     }
     setHasPendingPairing(true);
-    setMsg("Link enviado. Verifique seu e-mail e clique no link para ativar este computador.");
+    setMsg(
+      data.emailDelivery === "unavailable"
+        ? "Não deu para enviar o e-mail agora. Ative o computador com o código de 6 caracteres do aplicativo."
+        : "Se esta conta tiver licença, o link foi enviado para o e-mail. Ele expira em cerca de 10 minutos.",
+    );
+  }
+
+  async function confirmCode(event: FormEvent) {
+    event.preventDefault();
+    setMsg(null);
+    setBusy("pair-code");
+    const res = await fetch("/api/pairing/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: pairCode, deviceName }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    setBusy(null);
+    if (!res.ok) {
+      setMsg(explainUserError(data.error, "Não foi possível parear."));
+      return;
+    }
+    setPairCode("");
+    setMsg("Computador pareado. Ele aparece na lista abaixo.");
+    router.refresh();
   }
 
   async function saveAccount(event: React.FormEvent) {
     event.preventDefault();
     setMsg(null);
+    setBusy("save");
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       const passwordWasEntered = Boolean(accountPassword);
       window.dispatchEvent(new CustomEvent("yami:queue-account-name", {
         detail: { name: accountName },
       }));
       setAccountPassword("");
+      setBusy(null);
       setMsg(passwordWasEntered
         ? "Nome salvo neste dispositivo e será sincronizado quando a internet voltar. A senha não foi alterada; tente novamente quando estiver online."
         : "Nome salvo neste dispositivo. Será sincronizado automaticamente quando a internet voltar.");
@@ -113,8 +149,9 @@ export function AccountPanel({
       body: JSON.stringify({ name: accountName, password: accountPassword }),
     });
     const data = (await res.json()) as { error?: string };
+    setBusy(null);
     if (!res.ok) {
-      setMsg(data.error ?? "Não foi possível salvar.");
+      setMsg(explainUserError(data.error, "Não foi possível salvar."));
       return;
     }
     setAccountPassword("");
@@ -124,14 +161,16 @@ export function AccountPanel({
 
   async function revoke(deviceId: string) {
     setMsg(null);
+    setBusy(`revoke:${deviceId}`);
     const res = await fetch("/api/pairing/revoke", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deviceId }),
     });
     const data = (await res.json()) as { error?: string };
+    setBusy(null);
     if (!res.ok) {
-      setMsg(data.error ?? "não foi possível desconectar");
+      setMsg(explainUserError(data.error, "Não foi possível desconectar."));
       return;
     }
     router.refresh();
@@ -170,7 +209,9 @@ export function AccountPanel({
               autoComplete="new-password"
             />
           </label>
-          <button className="btn-primary" type="submit">Salvar dados</button>
+          <button className="btn-primary" type="submit" disabled={busy === "save"} aria-busy={busy === "save"}>
+            {busy === "save" ? "Salvando…" : "Salvar dados"}
+          </button>
         </form>
       </section>
 
@@ -192,8 +233,10 @@ export function AccountPanel({
                   type="button"
                   onClick={() => newLink(l.orderId)}
                   className="btn-ghost mt-3 px-3 py-1.5"
+                  disabled={busy === "download"}
+                  aria-busy={busy === "download"}
                 >
-                  Emitir link de download
+                  {busy === "download" ? "Emitindo link…" : "Emitir link de download"}
                 </button>
               </li>
             ))}
@@ -251,7 +294,7 @@ export function AccountPanel({
             {orders.map((o) => (
               <li key={o.id} className="flex flex-wrap justify-between gap-2 border-b border-line py-2">
                 <span className="font-mono text-xs text-muted">{o.id.slice(0, 8)}</span>
-                <span>{o.status === "paid" ? "pago" : o.status}</span>
+                <span>{orderStatusLabel(o.status)}</span>
                 <span>
                   {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(o.amountBrl)}
                 </span>
@@ -264,9 +307,10 @@ export function AccountPanel({
       <section>
         <h2 className="text-2xl font-semibold">Computadores pareados</h2>
         <p className="mt-2 text-sm text-muted">
-          No aplicativo da YAMI, peça um código de pareamento e digite-o aqui.
+          No aplicativo da YAMI, peça um código de 6 caracteres e digite abaixo.
+          Se preferir, enviamos um link de ativação para o e-mail desta conta.
         </p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
+        <form onSubmit={(e) => void confirmCode(e)} className="mt-4 flex flex-wrap items-end gap-3">
           <div>
             <label htmlFor="deviceName" className="block text-xs text-muted">
               Nome do PC
@@ -278,8 +322,34 @@ export function AccountPanel({
               className="field mt-1 w-44"
             />
           </div>
-          <button type="button" onClick={() => void sendPairingLink()} className="btn-primary">
-            {pairingButtonText(hasPendingPairing)}
+          <div>
+            <label htmlFor="pairCode" className="block text-xs text-muted">
+              Código do aplicativo
+            </label>
+            <input
+              id="pairCode"
+              value={pairCode}
+              onChange={(e) => setPairCode(e.target.value.toUpperCase())}
+              className="field mt-1 w-36 font-mono tracking-widest"
+              maxLength={8}
+              autoComplete="one-time-code"
+              inputMode="text"
+              required
+            />
+          </div>
+          <button type="submit" className="btn-primary" disabled={busy === "pair-code"} aria-busy={busy === "pair-code"}>
+            {busy === "pair-code" ? "Pareando…" : "Ativar com código"}
+          </button>
+        </form>
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => void sendPairingLink()}
+            className="btn-ghost"
+            disabled={busy === "pair-email"}
+            aria-busy={busy === "pair-email"}
+          >
+            {busy === "pair-email" ? "Enviando…" : pairingButtonText(hasPendingPairing)}
           </button>
         </div>
         <ul className="mt-6 space-y-3">
@@ -299,8 +369,9 @@ export function AccountPanel({
                   type="button"
                   onClick={() => revoke(d.id)}
                   className="btn-ghost px-3 py-1.5 text-xs"
+                  disabled={busy === `revoke:${d.id}`}
                 >
-                  Desconectar
+                  {busy === `revoke:${d.id}` ? "Desconectando…" : "Desconectar"}
                 </button>
               )}
             </li>
@@ -322,7 +393,7 @@ export function AccountPanel({
             {audit.map((a) => (
               <li key={a.id}>
                 {new Date(a.createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}{" "}
-                — {a.action}
+                — {auditActionLabel(a.action)}
                 {a.meta ? ` (${a.meta})` : ""}
               </li>
             ))}
@@ -334,8 +405,10 @@ export function AccountPanel({
         type="button"
         onClick={() => void logout()}
         className="btn-ghost"
+        disabled={busy === "logout"}
+        aria-busy={busy === "logout"}
       >
-        Sair
+        {busy === "logout" ? "Saindo…" : "Sair"}
       </button>
     </div>
   );
