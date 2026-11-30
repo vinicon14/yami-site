@@ -48,6 +48,10 @@ Tudo está documentado em `.env.example`. Em produção são obrigatórios:
 `SESSION_SECRET`, `DOWNLOAD_TOKEN_SECRET`, `SITE_URL` (ou
 `NEXT_PUBLIC_SITE_URL`), e `DATABASE_URL` antes de vender de fato.
 `YAMI_INSTALLER_URL` é necessário para o arquivo sair no download.
+`YAMIOS_INSTALADOR_URL` é outra coisa: a URL pública do .exe que grava o
+pendrive do YAMI OS. Sem ela, o botão "Baixar instalador" abre
+`/api/yamios/instalador` com um aviso (não é 404). O código do programa está
+em `instalador-windows/`.
 
 ## O que falta para ir ao ar (este repositório não faz sozinho)
 

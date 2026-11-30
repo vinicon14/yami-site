@@ -1,5 +1,6 @@
 import { ScreenshotFrame } from "@/components/ScreenshotFrame";
 import { BuyButton } from "@/components/BuyButton";
+import { OsInstallerButton } from "@/components/OsInstallerButton";
 import { YamiOsPromo } from "@/components/YamiOsPromo";
 import { ACCEPTED_PAYMENT_COPY } from "@/lib/mp-checkout";
 import { formatPriceBrl, getPriceBrl, PRODUCT } from "@/lib/config";
@@ -78,6 +79,7 @@ export default function HomePage() {
             </p>
             <div className="cta-row enter enter-4 mt-8">
               <BuyButton />
+              <OsInstallerButton />
               <Link data-magnetic href="/instalar-yami-os" className="btn-ghost">
                 Baixar e instalar
               </Link>
