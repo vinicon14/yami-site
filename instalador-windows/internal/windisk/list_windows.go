@@ -66,7 +66,34 @@ $partitions = @()
 Get-CimInstance Win32_DiskPartition -ErrorAction SilentlyContinue | ForEach-Object {
   $partitions += [pscustomobject]@{ Disk = [int]$_.DiskIndex; Index = [int]$_.Index; Type = $_.Type; Size = $_.Size; Boot = [bool]$_.BootPartition }
 }
-$disks = @(Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object Index, Model, SerialNumber, Size, InterfaceType, MediaType, PNPDeviceID)
+$sigOf = @{}
+Get-Disk -ErrorAction SilentlyContinue | ForEach-Object {
+  $sig = ''
+  try {
+    if ([string]$_.PartitionStyle -eq 'GPT' -and $_.Guid) { $sig = 'gpt:' + $_.Guid.ToString().ToLower() }
+    elseif ([string]$_.PartitionStyle -eq 'MBR') { $sig = 'mbr:' + ('{0:x8}' -f [uint32]$_.Signature) }
+  } catch {}
+  $sigOf[[int]$_.Number] = $sig
+}
+$kindBySerial = @{}
+$kindBySize = @{}
+Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
+  $mt = [string]$_.MediaType
+  if ($mt -ne 'HDD' -and $mt -ne 'SSD') { return }
+  $sn = ([string]$_.SerialNumber).Trim().ToUpper()
+  if ($sn) { $kindBySerial[$sn] = $mt.ToLower() }
+  if ($_.Size) { $kindBySize[[string]([uint64]$_.Size)] = $mt.ToLower() }
+}
+$disks = @()
+Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | ForEach-Object {
+  $sn = ([string]$_.SerialNumber).Trim().ToUpper()
+  $rot = ''
+  if ($sn -and $kindBySerial.ContainsKey($sn)) { $rot = $kindBySerial[$sn] }
+  elseif ($_.Size -and $kindBySize.ContainsKey([string]([uint64]$_.Size))) { $rot = $kindBySize[[string]([uint64]$_.Size)] }
+  $sig = ''
+  if ($sigOf.ContainsKey([int]$_.Index)) { $sig = [string]$sigOf[[int]$_.Index] }
+  $disks += [pscustomobject]@{ Index = $_.Index; Model = $_.Model; SerialNumber = $_.SerialNumber; Size = $_.Size; InterfaceType = $_.InterfaceType; MediaType = $_.MediaType; PNPDeviceID = $_.PNPDeviceID; Rotation = $rot; Signature = $sig }
+}
 @{ system = @($system | Select-Object -Unique); boot = @($boot | Select-Object -Unique); windows = @($windows | Select-Object -Unique); disks = $disks; volumes = @($volumes); partitions = @($partitions) } | ConvertTo-Json -Compress -Depth 5
 `
 

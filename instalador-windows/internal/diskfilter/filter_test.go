@@ -29,11 +29,13 @@ func TestDefaultListIsOnlyRemovable(t *testing.T) {
 	if !Visible(sd, false) {
 		t.Fatal("cartão SD removível deve aparecer")
 	}
-	if Visible(disk("nvme", false, false, false, false, 512<<30), true) {
-		t.Fatal("NVMe interno não entra nem com a opção")
+	nvme := disk("nvme", false, false, false, false, 512<<30)
+	if Visible(nvme, false) || !Visible(nvme, true) || !NeedsExtra(nvme) {
+		t.Fatal("NVMe que não é o disco do Windows só aparece na opção de externos")
 	}
-	if Visible(disk("sata", false, false, false, false, 512<<30), true) {
-		t.Fatal("SATA interno não entra nem com a opção")
+	sata := disk("sata", false, false, false, false, 512<<30)
+	if Visible(sata, false) || !Visible(sata, true) || IsFlash(sata) {
+		t.Fatal("SATA não é pendrive e fica atrás da opção")
 	}
 	if Visible(disk("usb", true, false, false, false, 0), false) {
 		t.Fatal("tamanho zero não entra")
@@ -77,6 +79,23 @@ func TestClassifyExternalIsHiddenByDefault(t *testing.T) {
 	if !IsFlash(stick) || !Visible(stick, false) || NeedsExtra(stick) {
 		t.Fatalf("pendrive = %+v", stick)
 	}
+	lying := Classify("WD Elements", "USB", "Removable Media", `USB\VID_1058`, false, false)
+	lying.Number = 4
+	lying.SizeBytes = 466 << 30
+	if IsFlash(lying) || Visible(lying, false) || !Visible(lying, true) || !NeedsExtra(lying) {
+		t.Fatal("HD USB marcado como Removable Media não pode entrar como pendrive")
+	}
+	fixed := Classify("Samsung", "USB", "Fixed hard disk media", `USB\DISK`, false, false)
+	fixed.Number = 5
+	fixed.SizeBytes = 32 << 30
+	if !fixed.Fixed || IsFlash(fixed) || Visible(fixed, false) || !NeedsExtra(fixed) {
+		t.Fatal("MediaType de disco fixo não é pendrive")
+	}
+	ssd := stick
+	ssd.Rotation = "ssd"
+	if IsFlash(ssd) || !NeedsExtra(ssd) || Visible(ssd, false) {
+		t.Fatal("SSD indicado pelo Windows não entra na lista padrão")
+	}
 }
 
 func TestLargeThreshold(t *testing.T) {
@@ -86,8 +105,8 @@ func TestLargeThreshold(t *testing.T) {
 	}
 	big := small
 	big.SizeBytes = LargeDisk + 1
-	if !NeedsExtra(big) || !Visible(big, false) {
-		t.Fatal("acima de 128 GiB pede confirmação extra e ainda é pendrive")
+	if IsFlash(big) || Visible(big, false) || !Visible(big, true) || !NeedsExtra(big) {
+		t.Fatal("acima de 128 GiB deixa de ser pendrive e exige a opção e a confirmação extra")
 	}
 	pocket := disk("usb", false, true, false, false, 32<<30)
 	if !NeedsExtra(pocket) {

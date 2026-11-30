@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"unicode/utf16"
 
 	"github.com/vinicon14/yami-site/instalador-windows/internal/diskfilter"
@@ -15,6 +16,8 @@ type Raw struct {
 	Index         int
 	Model         string
 	Serial        string
+	Signature     string
+	Rotation      string
 	Size          uint64
 	InterfaceType string
 	MediaType     string
@@ -86,6 +89,8 @@ func Parse(data []byte) ([]Raw, error) {
 			Index:         item.Index,
 			Model:         item.Model,
 			Serial:        item.SerialNumber,
+			Signature:     item.Signature,
+			Rotation:      item.Rotation,
 			Size:          item.size(),
 			InterfaceType: item.InterfaceType,
 			MediaType:     item.MediaType,
@@ -106,6 +111,8 @@ func Facts(list []Raw) []diskfilter.Facts {
 		f := diskfilter.Classify(raw.Model, raw.InterfaceType, raw.MediaType, raw.PNPDeviceID, raw.System, raw.Boot)
 		f.Number = raw.Index
 		f.Serial = raw.Serial
+		f.Signature = raw.Signature
+		f.Rotation = strings.ToLower(strings.TrimSpace(raw.Rotation))
 		f.SizeBytes = raw.Size
 		f.WindowsVolume = raw.WindowsVolume
 		f.Volumes = raw.Volumes
@@ -119,6 +126,8 @@ type diskJSON struct {
 	Index         int     `json:"Index"`
 	Model         string  `json:"Model"`
 	SerialNumber  string  `json:"SerialNumber"`
+	Signature     string  `json:"Signature"`
+	Rotation      string  `json:"Rotation"`
 	Size          float64 `json:"Size"`
 	InterfaceType string  `json:"InterfaceType"`
 	MediaType     string  `json:"MediaType"`

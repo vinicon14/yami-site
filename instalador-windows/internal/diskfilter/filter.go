@@ -34,10 +34,13 @@ type Facts struct {
 	Number        int
 	Model         string
 	Serial        string
+	Signature     string
 	SizeBytes     uint64
 	Bus           string
 	Removable     bool
 	External      bool
+	Fixed         bool
+	Rotation      string
 	Virtual       bool
 	System        bool
 	Boot          bool
@@ -50,9 +53,17 @@ func (f Facts) blocked() bool {
 	return f.System || f.Boot || f.WindowsVolume || f.Virtual || f.Number < 0
 }
 
-// IsFlash é pendrive ou cartão: USB, SD ou MMC com mídia removível.
+// IsFlash é só pendrive ou cartão pequeno. HD que o Windows chama de
+// "Removable Media", disco fixo, externo, grande ou giratório não entra.
 func IsFlash(f Facts) bool {
-	if f.blocked() || f.SizeBytes == 0 || f.External || !f.Removable {
+	if f.blocked() || f.SizeBytes == 0 || f.SizeBytes > LargeDisk {
+		return false
+	}
+	if f.External || f.Fixed || !f.Removable {
+		return false
+	}
+	switch f.Rotation {
+	case "hdd", "ssd":
 		return false
 	}
 	switch f.Bus {
@@ -63,20 +74,13 @@ func IsFlash(f Facts) bool {
 	}
 }
 
-// IsExternalDrive é HD ou SSD ligado por fora, sem ser mídia removível.
+// IsExternalDrive é o que não é pendrive pequeno: HD/SSD, disco grande,
+// mídia fixa ou externa, ou barramento que não é USB/SD/MMC.
 func IsExternalDrive(f Facts) bool {
 	if f.blocked() || f.SizeBytes == 0 || IsFlash(f) {
 		return false
 	}
-	if f.External {
-		return true
-	}
-	switch f.Bus {
-	case "usb", "sd", "mmc", "1394":
-		return !f.Removable
-	default:
-		return false
-	}
+	return true
 }
 
 // Visible é o que a lista mostra. showExternal revela HD/SSD externos.
@@ -119,6 +123,7 @@ func Classify(model, iface, media, pnp string, system, boot bool) Facts {
 	}
 	removable := strings.Contains(media, "removable")
 	external := strings.Contains(media, "external")
+	fixed := strings.Contains(media, "fixed")
 	virtual := strings.Contains(strings.ToLower(model), "virtual") ||
 		strings.Contains(pnpU, "VIRTUAL") ||
 		strings.Contains(pnpU, "VEN_MSFT")
@@ -130,6 +135,7 @@ func Classify(model, iface, media, pnp string, system, boot bool) Facts {
 		Bus:       bus,
 		Removable: removable,
 		External:  external,
+		Fixed:     fixed,
 		Virtual:   virtual,
 		System:    system,
 		Boot:      boot,

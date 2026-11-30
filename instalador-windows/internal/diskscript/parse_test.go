@@ -57,7 +57,7 @@ func TestUTF16BOM(t *testing.T) {
 func TestParseVolumesAndWindowsDisk(t *testing.T) {
 	raw := []byte(`{
 	  "system":[],"boot":[],"windows":[4],
-	  "disks":{"Index":4,"Model":"Elements","SerialNumber":"WD-1","Size":500000000000,"InterfaceType":"USB","MediaType":"External hard disk media","PNPDeviceID":"USB\\WD"},
+	  "disks":{"Index":4,"Model":"Elements","SerialNumber":"WD-1","Signature":"gpt:abc","Rotation":"HDD","Size":500000000000,"InterfaceType":"USB","MediaType":"External hard disk media","PNPDeviceID":"USB\\WD"},
 	  "volumes":{"Disk":4,"Letter":"E:","Label":"Arquivos","FileSystem":"NTFS","Size":500000000000,"Free":100000000000},
 	  "partitions":[{"Disk":4,"Index":0,"Type":"GPT","Size":500000000000,"Boot":false}]
 	}`)
@@ -66,7 +66,7 @@ func TestParseVolumesAndWindowsDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	facts := Facts(list)
-	if len(facts) != 1 || !facts[0].WindowsVolume || facts[0].Serial != "WD-1" {
+	if len(facts) != 1 || !facts[0].WindowsVolume || facts[0].Serial != "WD-1" || facts[0].Signature != "gpt:abc" || facts[0].Rotation != "hdd" {
 		t.Fatalf("%+v", facts)
 	}
 	if diskfilter.Visible(facts[0], true) {

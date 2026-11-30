@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/vinicon14/yami-site/instalador-windows/internal/confirmui"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/copytext"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/diskfilter"
 	"github.com/vinicon14/yami-site/instalador-windows/internal/ext4"
@@ -34,11 +35,18 @@ func Run(path string) int {
 	_ = job.Write(task.StatusPath, job.Status{Phase: job.PhaseWrite, Message: "Conferindo o disco…", Percent: 0})
 	sel := diskfilter.Selection{
 		Number: task.DiskNumber, Model: task.Model, Serial: task.Serial,
-		SizeBytes: task.DiskBytes, ExtraConfirmed: task.ExtraConfirmed,
+		Signature: task.Signature, SizeBytes: task.DiskBytes,
 	}
 	live, err := windisk.Recheck(sel)
 	if err != nil {
 		return fail(err.Error())
+	}
+	promptAccepted := false
+	if diskfilter.NeedsExtra(live) {
+		if !confirmui.Ask(live.SizeBytes) {
+			return fail("A confirmação extra foi cancelada neste processo. Nada foi apagado.")
+		}
+		promptAccepted = true
 	}
 	iso, err := os.Open(task.IsoPath)
 	if err != nil {
@@ -58,7 +66,7 @@ func Run(path string) int {
 		return fail(err.Error())
 	}
 	defer disk.Close()
-	if err := diskfilter.AllowWrite(live, sel, uint64(disk.Length())); err != nil {
+	if err := diskfilter.Authorize(live, sel, uint64(disk.Length()), promptAccepted); err != nil {
 		return fail(err.Error())
 	}
 	if disk.Length() < task.Size+partition.MinPartitionBytes+1<<20 {

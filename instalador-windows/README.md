@@ -9,8 +9,8 @@ Programa gráfico que grava a ISO híbrida mais recente num pendrive e cria a pa
 3. Se `iso.urlUnica` for um https, baixa esse arquivo. Senão, baixa `iso.partes` em ordem e concatena.
 4. Confere o sha256 de cada parte e o sha256 da ISO montada.
 5. Por padrão mostra só pendrive e cartão (USB/SD/MMC com mídia removível). HD e SSD externos ficam atrás de "Mostrar discos externos (HD/SSD)", com aviso vermelho. O disco do sistema, o de boot e qualquer disco com volume do Windows ou pagefile nunca entram.
-6. Ao escolher o disco, lista letras, rótulos e espaço usado que serão apagados. A confirmação pede a caixa, a palavra `APAGAR` e o tamanho, a letra ou o nome exibido. Disco acima de 128 GiB, ou que não é pendrive, abre uma segunda tela: espera de 5 segundos e a frase "Entendo que todos os dados deste disco de XXX serão apagados".
-7. Só então reabre o mesmo `.exe` com `--gravar`, pelo verbo `runas`. Esse processo recusa disco do sistema, recusa disco grande ou não removível sem a confirmação extra, confere número de série e tamanho, grava em `\\.\PhysicalDriveN` e relê o sha256.
+6. Ao escolher o disco, lista letras, rótulos e espaço usado que serão apagados. A confirmação pede a caixa, a palavra `APAGAR` e o tamanho, a letra ou o nome exibido. Um disco acima de 128 GiB, com MediaType de disco fixo ou externo, com barramento que não é USB/SD/MMC, ou que o Windows aponta como HDD/SSD, não entra como pendrive.
+7. O `.exe` elevado (`--gravar`) não acredita num bit do arquivo de pedido. Se o disco exige confirmação extra, ele mesmo mostra a contagem de 5 segundos e a frase, e só então grava. Sem número de série, só aceita pendrive de até 128 GiB e a assinatura GPT ou MBR tem de ser lida de novo e bater.
 8. Acrescenta a partição livre depois da ISO (a 3ª quando a ISO tem as duas de sempre), sem alterar a EFI nem o código de boot do MBR, e formata essa partição.
 
 No fim: "Pronto! Reinicie o computador e aperte F12 (ou a tecla de boot do seu PC) para iniciar o YAMI OS."

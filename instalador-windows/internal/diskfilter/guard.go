@@ -12,11 +12,11 @@ const ExtraWait = 5 * time.Second
 
 // Selection é o disco que a pessoa escolheu, gravado no pedido elevado.
 type Selection struct {
-	Number         int
-	Model          string
-	Serial         string
-	SizeBytes      uint64
-	ExtraConfirmed bool
+	Number    int
+	Model     string
+	Serial    string
+	Signature string
+	SizeBytes uint64
 }
 
 // AllowWrite é a revalidação do processo elevado. ioctlBytes 0 pula a
@@ -43,14 +43,47 @@ func AllowWrite(live Facts, sel Selection, ioctlBytes uint64) error {
 	if !IsFlash(live) && !IsExternalDrive(live) {
 		return fmt.Errorf("este disco não é pendrive nem HD externo liberado. Nada foi apagado")
 	}
-	if NeedsExtra(live) && !sel.ExtraConfirmed {
-		return fmt.Errorf("disco grande ou que não é pendrive exige a confirmação extra. Nada foi apagado")
+	if normSerial(live.Serial) == "" && normSerial(sel.Serial) == "" {
+		if !IsFlash(live) || live.SizeBytes > LargeDisk {
+			return fmt.Errorf("disco sem número de série só é aceito se for pendrive de até 128 GiB. Nada foi apagado")
+		}
+		if !signaturesMatch(live.Signature, sel.Signature) {
+			return fmt.Errorf("a assinatura do disco não pôde ser lida ou não confere. Nada foi apagado")
+		}
+	}
+	return nil
+}
+
+// Authorize não lê extraConfirmed de lugar nenhum. promptAccepted só é
+// verdadeiro depois que este processo mostrou a frase e a contagem.
+func Authorize(live Facts, sel Selection, ioctlBytes uint64, promptAccepted bool) error {
+	if err := AllowWrite(live, sel, ioctlBytes); err != nil {
+		return err
+	}
+	if NeedsExtra(live) && !promptAccepted {
+		return fmt.Errorf("a confirmação extra tem de ser feita por este processo, antes de gravar. Nada foi apagado")
 	}
 	return nil
 }
 
 func sameSerial(a, b string) bool {
 	return normSerial(a) == normSerial(b)
+}
+
+func signaturesMatch(a, b string) bool {
+	na, nb := normSig(a), normSig(b)
+	if na == "" || nb == "" {
+		return false
+	}
+	return na == nb
+}
+
+func normSig(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.ReplaceAll(s, "{", "")
+	s = strings.ReplaceAll(s, "}", "")
+	s = strings.ReplaceAll(s, " ", "")
+	return s
 }
 
 func normSerial(s string) string {

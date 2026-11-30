@@ -351,8 +351,8 @@ func windowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmDrawItem:
-		if lparam != 0 {
-			paintButton((*drawItem)(unsafe.Pointer(lparam)))
+		if item, ok := drawItemFrom(lparam); ok {
+			paintButton(&item)
 		}
 		return 1
 	case wmCtlColorStatic, wmCtlColorBtn:
@@ -501,6 +501,19 @@ func paintBar(hdc uintptr) {
 	brush := mustBrush(theme.Accent)
 	pFillRect.Call(hdc, uintptr(unsafe.Pointer(&fill)), brush)
 	pDelete.Call(brush)
+}
+
+func drawItemFrom(p uintptr) (drawItem, bool) {
+	if p == 0 {
+		return drawItem{}, false
+	}
+	var item drawItem
+	windows.NewLazySystemDLL("kernel32.dll").NewProc("RtlMoveMemory").Call(
+		uintptr(unsafe.Pointer(&item)),
+		p,
+		unsafe.Sizeof(item),
+	)
+	return item, true
 }
 
 func paintButton(d *drawItem) {
@@ -740,7 +753,7 @@ func install(disk diskfilter.Facts, extra bool) {
 	task := job.File{
 		IsoPath: isoPath, SHA256: plan.SHA256, Size: plan.Size,
 		DiskNumber: disk.Number, Model: disk.Model, Serial: disk.Serial,
-		DiskBytes: disk.SizeBytes, ExtraConfirmed: extra, StatusPath: statusPath,
+		Signature: disk.Signature, DiskBytes: disk.SizeBytes, StatusPath: statusPath,
 	}
 	jobPath := filepath.Join(job.Dir(), "gravar.json")
 	if err := job.Write(jobPath, task); err != nil {

@@ -37,11 +37,13 @@ func TestDescribeEraseListsWhatWillGo(t *testing.T) {
 func TestAllowWriteRefusesSwapAndMissingExtra(t *testing.T) {
 	live := sampleHD()
 	sel := Selection{Number: 2, Model: live.Model, Serial: "wd wcav-123", SizeBytes: live.SizeBytes}
-	if err := AllowWrite(live, sel, live.SizeBytes); err == nil {
-		t.Fatal("HD externo sem confirmação extra não pode ser gravado")
-	}
-	sel.ExtraConfirmed = true
 	if err := AllowWrite(live, sel, live.SizeBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := Authorize(live, sel, live.SizeBytes, false); err == nil {
+		t.Fatal("extraConfirmed no arquivo não autoriza; falta a frase neste processo")
+	}
+	if err := Authorize(live, sel, live.SizeBytes, true); err != nil {
 		t.Fatal(err)
 	}
 	swapped := live
@@ -86,6 +88,38 @@ func TestAllowWriteFlashAndIoctl(t *testing.T) {
 	sel.Serial = "AA11"
 	if err := AllowWrite(live, sel, live.SizeBytes); err == nil {
 		t.Fatal("série que sumiu tem de recusar")
+	}
+}
+
+func TestEmptySerialNeedsFlashAndSignature(t *testing.T) {
+	live := Facts{
+		Number: 1, Model: "Cruzer", Bus: "usb", Removable: true,
+		SizeBytes: 16 << 30, Signature: "mbr:aabbccdd",
+	}
+	sel := Selection{Number: 1, Model: "Cruzer", SizeBytes: live.SizeBytes, Signature: "MBR:{AABBCCDD}"}
+	if err := AllowWrite(live, sel, live.SizeBytes); err != nil {
+		t.Fatal(err)
+	}
+	sel.Signature = ""
+	if err := AllowWrite(live, sel, live.SizeBytes); err == nil {
+		t.Fatal("assinatura ausente tem de recusar")
+	}
+	sel.Signature = "gpt:11111111-2222-3333-4444-555555555555"
+	if err := AllowWrite(live, sel, live.SizeBytes); err == nil {
+		t.Fatal("assinatura diferente tem de recusar")
+	}
+	big := live
+	big.SizeBytes = LargeDisk + 1
+	sel = Selection{Number: 1, Model: "Cruzer", SizeBytes: big.SizeBytes, Signature: big.Signature}
+	if err := AllowWrite(big, sel, big.SizeBytes); err == nil {
+		t.Fatal("sem série, disco grande tem de recusar")
+	}
+	hd := sampleHD()
+	hd.Serial = ""
+	sel = Selection{Number: hd.Number, Model: hd.Model, SizeBytes: hd.SizeBytes, Signature: "gpt:abc"}
+	hd.Signature = "gpt:abc"
+	if err := AllowWrite(hd, sel, hd.SizeBytes); err == nil {
+		t.Fatal("sem série, HD externo tem de recusar mesmo com assinatura igual")
 	}
 }
 
