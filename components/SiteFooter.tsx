@@ -16,13 +16,28 @@ export function SiteFooter() {
           <p className="kicker">Páginas</p>
           <ul className="mt-3 space-y-1 text-sm text-ink-soft">
             <li>
+              <Link href="/instalar-yami-os" className="footer-link">
+                Baixar e instalar o {YAMI_OS_NAME}
+              </Link>
+            </li>
+            <li>
+              <Link href="/loja" className="footer-link">
+                Loja
+              </Link>
+            </li>
+            <li>
               <Link href="/precos" className="footer-link">
                 Preços
               </Link>
             </li>
             <li>
-              <Link href="/instalar-yami-os" className="footer-link">
-                Instalar o {YAMI_OS_NAME}
+              <Link href="/conta" className="footer-link">
+                Minha conta
+              </Link>
+            </li>
+            <li>
+              <Link href="/entrar" className="footer-link">
+                Entrar
               </Link>
             </li>
             <li>

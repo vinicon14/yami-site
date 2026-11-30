@@ -223,20 +223,20 @@ describe("scripts de juntar a ISO", () => {
         sha256: "",
         tamanho: left.length + right.length,
         partes: [
-          { arquivo: "parte-a", sha256: sha(left), tamanho: left.length },
-          { arquivo: "parte-b", sha256: sha(right), tamanho: right.length },
+          { arquivo: "parte-a.bin", sha256: sha(left), tamanho: left.length },
+          { arquivo: "parte-b.bin", sha256: sha(right), tamanho: right.length },
         ],
       },
     });
     expect(bundle).not.toBeNull();
     if (!bundle) return;
     expect(bundle.isoSha256).toBe("");
-    expect(bundle.sh).toContain("cat 'parte-a' 'parte-b'");
+    expect(bundle.sh).toContain("cat 'parte-a.bin' 'parte-b.bin'");
     expect(bundle.sh).not.toContain("conferir 'yami-os-1.0.0-amd64.iso'");
     const dir = await mkdtemp(path.join(tmpdir(), "yami-join-no-iso-sha-"));
     try {
-      await writeFile(path.join(dir, "parte-a"), left);
-      await writeFile(path.join(dir, "parte-b"), right);
+      await writeFile(path.join(dir, "parte-a.bin"), left);
+      await writeFile(path.join(dir, "parte-b.bin"), right);
       await writeFile(path.join(dir, "juntar-iso.sh"), bundle.sh, { mode: 0o755 });
       const script = await run("sh", ["juntar-iso.sh"], dir);
       expect(script.code).toBe(0);

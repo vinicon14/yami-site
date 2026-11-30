@@ -10,9 +10,10 @@ export const metadata: Metadata = {
 export default async function EntrarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; modo?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, modo } = await searchParams;
+  const initialMode = modo === "cadastro" || modo === "register" ? "register" : "login";
   return (
     <article className="mx-auto max-w-md px-5 py-12 md:px-8 md:py-16">
       <p className="kicker">Conta</p>
@@ -23,7 +24,14 @@ export default async function EntrarPage({
         Use o mesmo e-mail da compra para ver a licença e o download. Depois de
         entrar, você pode parear o aplicativo do PC de casa e abrir o painel remoto.
       </p>
-      <AuthForm next={next && next.startsWith("/") ? next : "/conta"} />
+      <AuthForm
+        next={
+          next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.includes("://")
+            ? next
+            : "/conta"
+        }
+        initialMode={initialMode}
+      />
     </article>
   );
 }

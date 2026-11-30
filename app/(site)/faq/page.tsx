@@ -21,7 +21,7 @@ export default function FaqPage() {
     },
     {
       q: "Em quais sistemas ela roda?",
-      a: `Windows 10 ou 11 de 64 bits. A versão atual do instalador é a ${version}. Não há versão para macOS, Linux ou celular neste momento.`,
+      a: `O aplicativo pago da YAMI (versão ${version}) instala no Windows 10 ou 11 de 64 bits. Não há versão para macOS. O YAMI OS é outro produto, gratuito para baixar em /instalar-yami-os. Quem tem licença também pode baixar o APK Android na conta, quando esse arquivo estiver publicado.`,
     },
     {
       q: "Quanto custa?",

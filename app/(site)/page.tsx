@@ -4,7 +4,6 @@ import { YamiOsPromo } from "@/components/YamiOsPromo";
 import { ACCEPTED_PAYMENT_COPY } from "@/lib/mp-checkout";
 import { formatPriceBrl, getPriceBrl, PRODUCT } from "@/lib/config";
 import { serializeJsonLd } from "@/lib/json-ld";
-import { YAMI_OS_NAME } from "@/lib/yamios/brand";
 import yamiOsManifest from "@/lib/yamios/latest.json";
 import Link from "next/link";
 
@@ -79,11 +78,14 @@ export default function HomePage() {
             </p>
             <div className="cta-row enter enter-4 mt-8">
               <BuyButton />
-              <Link data-magnetic href="/painel" className="btn-ghost">
-                Ver o painel remoto
-              </Link>
               <Link data-magnetic href="/instalar-yami-os" className="btn-ghost">
-                Instalar o {YAMI_OS_NAME}
+                Baixar e instalar
+              </Link>
+              <Link data-magnetic href="/loja" className="btn-ghost">
+                Loja
+              </Link>
+              <Link data-magnetic href="/conta" className="btn-ghost">
+                Minha conta
               </Link>
             </div>
             <p className="mt-4 font-mono text-xs leading-relaxed text-muted">
@@ -180,7 +182,10 @@ export default function HomePage() {
                 Ver o que está incluso
               </Link>
               <Link data-magnetic href="/instalar-yami-os" className="btn-ghost">
-                Instalar o {YAMI_OS_NAME}
+                Baixar e instalar
+              </Link>
+              <Link data-magnetic href="/loja" className="btn-ghost">
+                Loja
               </Link>
             </div>
           </div>
