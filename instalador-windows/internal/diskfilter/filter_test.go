@@ -3,10 +3,14 @@ package diskfilter
 import "testing"
 
 func disk(bus string, removable, external, system, boot bool, size uint64) Facts {
-	return Facts{
+	f := Facts{
 		Number: 1, Model: "Cruzer", SizeBytes: size, Bus: bus,
 		Removable: removable, External: external, System: system, Boot: boot,
 	}
+	if bus == "usb" || bus == "sd" || bus == "mmc" {
+		f.PhysicalBus = bus
+	}
+	return f
 }
 
 func TestDefaultListIsOnlyRemovable(t *testing.T) {
@@ -29,13 +33,11 @@ func TestDefaultListIsOnlyRemovable(t *testing.T) {
 	if !Visible(sd, false) {
 		t.Fatal("cartão SD removível deve aparecer")
 	}
-	nvme := disk("nvme", false, false, false, false, 512<<30)
-	if Visible(nvme, false) || !Visible(nvme, true) || !NeedsExtra(nvme) {
-		t.Fatal("NVMe que não é o disco do Windows só aparece na opção de externos")
+	if Visible(disk("nvme", false, false, false, false, 512<<30), true) {
+		t.Fatal("NVMe interno não entra nem com a opção")
 	}
-	sata := disk("sata", false, false, false, false, 512<<30)
-	if Visible(sata, false) || !Visible(sata, true) || IsFlash(sata) {
-		t.Fatal("SATA não é pendrive e fica atrás da opção")
+	if Visible(disk("sata", false, false, false, false, 512<<30), true) {
+		t.Fatal("SATA interno não entra nem com a opção")
 	}
 	if Visible(disk("usb", true, false, false, false, 0), false) {
 		t.Fatal("tamanho zero não entra")
@@ -76,6 +78,7 @@ func TestClassifyExternalIsHiddenByDefault(t *testing.T) {
 	stick := Classify("Cruzer", "USB", "Removable Media", `USB\VID_0781`, false, false)
 	stick.Number = 1
 	stick.SizeBytes = 16 << 30
+	stick.PhysicalBus = "USB"
 	if !IsFlash(stick) || !Visible(stick, false) || NeedsExtra(stick) {
 		t.Fatalf("pendrive = %+v", stick)
 	}
@@ -95,6 +98,12 @@ func TestClassifyExternalIsHiddenByDefault(t *testing.T) {
 	ssd.Rotation = "ssd"
 	if IsFlash(ssd) || !NeedsExtra(ssd) || Visible(ssd, false) {
 		t.Fatal("SSD indicado pelo Windows não entra na lista padrão")
+	}
+	unspecified := stick
+	unspecified.PhysicalBus = ""
+	unspecified.SizeBytes = 64 << 30
+	if IsFlash(unspecified) || Visible(unspecified, false) || !Visible(unspecified, true) || !NeedsExtra(unspecified) {
+		t.Fatal("Removable Media sem BusType USB/SD/MMC do Get-PhysicalDisk não é pendrive")
 	}
 }
 

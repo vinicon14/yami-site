@@ -18,6 +18,7 @@ type Raw struct {
 	Serial        string
 	Signature     string
 	Rotation      string
+	PhysicalBus   string
 	Size          uint64
 	InterfaceType string
 	MediaType     string
@@ -91,6 +92,7 @@ func Parse(data []byte) ([]Raw, error) {
 			Serial:        item.SerialNumber,
 			Signature:     item.Signature,
 			Rotation:      item.Rotation,
+			PhysicalBus:   item.PhysicalBus,
 			Size:          item.size(),
 			InterfaceType: item.InterfaceType,
 			MediaType:     item.MediaType,
@@ -113,6 +115,7 @@ func Facts(list []Raw) []diskfilter.Facts {
 		f.Serial = raw.Serial
 		f.Signature = raw.Signature
 		f.Rotation = strings.ToLower(strings.TrimSpace(raw.Rotation))
+		f.PhysicalBus = diskfilter.NormalizeBus(raw.PhysicalBus)
 		f.SizeBytes = raw.Size
 		f.WindowsVolume = raw.WindowsVolume
 		f.Volumes = raw.Volumes
@@ -128,6 +131,7 @@ type diskJSON struct {
 	SerialNumber  string  `json:"SerialNumber"`
 	Signature     string  `json:"Signature"`
 	Rotation      string  `json:"Rotation"`
+	PhysicalBus   string  `json:"PhysicalBus"`
 	Size          float64 `json:"Size"`
 	InterfaceType string  `json:"InterfaceType"`
 	MediaType     string  `json:"MediaType"`

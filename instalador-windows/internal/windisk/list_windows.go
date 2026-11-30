@@ -76,23 +76,24 @@ Get-Disk -ErrorAction SilentlyContinue | ForEach-Object {
   $sigOf[[int]$_.Number] = $sig
 }
 $kindBySerial = @{}
-$kindBySize = @{}
+$busBySerial = @{}
 Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
-  $mt = [string]$_.MediaType
-  if ($mt -ne 'HDD' -and $mt -ne 'SSD') { return }
   $sn = ([string]$_.SerialNumber).Trim().ToUpper()
-  if ($sn) { $kindBySerial[$sn] = $mt.ToLower() }
-  if ($_.Size) { $kindBySize[[string]([uint64]$_.Size)] = $mt.ToLower() }
+  if (-not $sn) { return }
+  $mt = [string]$_.MediaType
+  if ($mt -eq 'HDD' -or $mt -eq 'SSD') { $kindBySerial[$sn] = $mt.ToLower() }
+  $busBySerial[$sn] = [string]$_.BusType
 }
 $disks = @()
 Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | ForEach-Object {
   $sn = ([string]$_.SerialNumber).Trim().ToUpper()
   $rot = ''
+  $pbus = ''
   if ($sn -and $kindBySerial.ContainsKey($sn)) { $rot = $kindBySerial[$sn] }
-  elseif ($_.Size -and $kindBySize.ContainsKey([string]([uint64]$_.Size))) { $rot = $kindBySize[[string]([uint64]$_.Size)] }
+  if ($sn -and $busBySerial.ContainsKey($sn)) { $pbus = [string]$busBySerial[$sn] }
   $sig = ''
   if ($sigOf.ContainsKey([int]$_.Index)) { $sig = [string]$sigOf[[int]$_.Index] }
-  $disks += [pscustomobject]@{ Index = $_.Index; Model = $_.Model; SerialNumber = $_.SerialNumber; Size = $_.Size; InterfaceType = $_.InterfaceType; MediaType = $_.MediaType; PNPDeviceID = $_.PNPDeviceID; Rotation = $rot; Signature = $sig }
+  $disks += [pscustomobject]@{ Index = $_.Index; Model = $_.Model; SerialNumber = $_.SerialNumber; Size = $_.Size; InterfaceType = $_.InterfaceType; MediaType = $_.MediaType; PNPDeviceID = $_.PNPDeviceID; Rotation = $rot; PhysicalBus = $pbus; Signature = $sig }
 }
 @{ system = @($system | Select-Object -Unique); boot = @($boot | Select-Object -Unique); windows = @($windows | Select-Object -Unique); disks = $disks; volumes = @($volumes); partitions = @($partitions) } | ConvertTo-Json -Compress -Depth 5
 `

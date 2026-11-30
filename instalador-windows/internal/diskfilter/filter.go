@@ -37,6 +37,7 @@ type Facts struct {
 	Signature     string
 	SizeBytes     uint64
 	Bus           string
+	PhysicalBus   string
 	Removable     bool
 	External      bool
 	Fixed         bool
@@ -53,8 +54,9 @@ func (f Facts) blocked() bool {
 	return f.System || f.Boot || f.WindowsVolume || f.Virtual || f.Number < 0
 }
 
-// IsFlash é só pendrive ou cartão pequeno. HD que o Windows chama de
-// "Removable Media", disco fixo, externo, grande ou giratório não entra.
+// IsFlash só quando o Get-PhysicalDisk confirma USB, SD ou MMC, o
+// Win32_DiskDrive diz Removable Media, o disco tem até 128 GiB e não há
+// sinal de HDD ou SSD. Sem essa confirmação, não é pendrive.
 func IsFlash(f Facts) bool {
 	if f.blocked() || f.SizeBytes == 0 || f.SizeBytes > LargeDisk {
 		return false
@@ -66,7 +68,7 @@ func IsFlash(f Facts) bool {
 	case "hdd", "ssd":
 		return false
 	}
-	switch f.Bus {
+	switch NormalizeBus(f.PhysicalBus) {
 	case "usb", "sd", "mmc":
 		return true
 	default:
@@ -74,13 +76,65 @@ func IsFlash(f Facts) bool {
 	}
 }
 
-// IsExternalDrive é o que não é pendrive pequeno: HD/SSD, disco grande,
-// mídia fixa ou externa, ou barramento que não é USB/SD/MMC.
-func IsExternalDrive(f Facts) bool {
-	if f.blocked() || f.SizeBytes == 0 || IsFlash(f) {
+// IsInternal é NVMe, SATA, ATA, IDE, SCSI, SAS, RAID e o restante que não
+// seja USB, SD, MMC, Thunderbolt ou 1394.
+func IsInternal(f Facts) bool {
+	if f.blocked() || f.SizeBytes == 0 || f.External {
+		return false
+	}
+	if usbFamily(f.Bus) || usbFamily(f.PhysicalBus) {
 		return false
 	}
 	return true
+}
+
+// IsExternalDrive é disco USB, Thunderbolt ou 1394 que não é pendrive.
+func IsExternalDrive(f Facts) bool {
+	if f.blocked() || f.SizeBytes == 0 || IsFlash(f) || IsInternal(f) {
+		return false
+	}
+	return usbFamily(f.Bus) || usbFamily(f.PhysicalBus)
+}
+
+func usbFamily(bus string) bool {
+	switch NormalizeBus(bus) {
+	case "usb", "sd", "mmc", "1394", "thunderbolt":
+		return true
+	default:
+		return false
+	}
+}
+
+func NormalizeBus(bus string) string {
+	s := strings.ToLower(strings.TrimSpace(bus))
+	switch s {
+	case "7", "usb":
+		return "usb"
+	case "12", "sd":
+		return "sd"
+	case "13", "mmc":
+		return "mmc"
+	case "4", "1394", "firewire":
+		return "1394"
+	case "11", "sata":
+		return "sata"
+	case "17", "nvme":
+		return "nvme"
+	case "10", "sas":
+		return "sas"
+	case "8", "raid":
+		return "raid"
+	case "1", "scsi":
+		return "scsi"
+	case "3", "ata", "ide":
+		return "ide"
+	case "9", "iscsi":
+		return "iscsi"
+	}
+	if strings.Contains(s, "thunder") {
+		return "thunderbolt"
+	}
+	return s
 }
 
 // Visible é o que a lista mostra. showExternal revela HD/SSD externos.

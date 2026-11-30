@@ -91,9 +91,25 @@ func TestAllowWriteFlashAndIoctl(t *testing.T) {
 	}
 }
 
+func TestAllowWriteRefusesInternalDisk(t *testing.T) {
+	for _, bus := range []string{"nvme", "sata", "scsi", "sas", "raid", "ide"} {
+		live := Facts{Number: 1, Model: "Disco", Serial: "ABC", SizeBytes: 256 << 30, Bus: bus}
+		sel := Selection{Number: 1, Model: live.Model, Serial: live.Serial, SizeBytes: live.SizeBytes}
+		if !IsInternal(live) || Visible(live, true) {
+			t.Fatalf("%s não deveria aparecer: %+v", bus, live)
+		}
+		if err := AllowWrite(live, sel, live.SizeBytes); err == nil {
+			t.Fatalf("AllowWrite aceitou disco interno %s", bus)
+		}
+		if err := Authorize(live, sel, live.SizeBytes, true); err == nil {
+			t.Fatalf("Authorize aceitou disco interno %s", bus)
+		}
+	}
+}
+
 func TestEmptySerialNeedsFlashAndSignature(t *testing.T) {
 	live := Facts{
-		Number: 1, Model: "Cruzer", Bus: "usb", Removable: true,
+		Number: 1, Model: "Cruzer", Bus: "usb", PhysicalBus: "usb", Removable: true,
 		SizeBytes: 16 << 30, Signature: "mbr:aabbccdd",
 	}
 	sel := Selection{Number: 1, Model: "Cruzer", SizeBytes: live.SizeBytes, Signature: "MBR:{AABBCCDD}"}

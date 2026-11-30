@@ -40,6 +40,9 @@ func AllowWrite(live Facts, sel Selection, ioctlBytes uint64) error {
 	if ioctlBytes > 0 && !closeEnough(ioctlBytes, sel.SizeBytes) {
 		return fmt.Errorf("o tamanho lido no disco não é o da escolha. Nada foi apagado")
 	}
+	if IsInternal(live) {
+		return fmt.Errorf("disco interno não pode ser gravado. Nada foi apagado")
+	}
 	if !IsFlash(live) && !IsExternalDrive(live) {
 		return fmt.Errorf("este disco não é pendrive nem HD externo liberado. Nada foi apagado")
 	}
