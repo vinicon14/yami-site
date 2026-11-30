@@ -3,10 +3,17 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { isCurrentNav, type NavItem } from "@/lib/site-nav";
 
-type Item = { href: string; label: string };
-
-export function MobileMenu({ links, children }: { links: Item[]; children: React.ReactNode }) {
+export function MobileMenu({
+  links,
+  account,
+  children,
+}: {
+  links: NavItem[];
+  account: NavItem;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [openPath, setOpenPath] = useState<string | null>(null);
   const open = openPath === pathname;
@@ -36,6 +43,7 @@ export function MobileMenu({ links, children }: { links: Item[]; children: React
         className="menu-button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={open ? "Fechar menu" : "Abrir menu"}
         onClick={() => setOpenPath(open ? null : pathname)}
       >
         <span className="menu-glyph" data-open={open ? "true" : "false"} aria-hidden="true">
@@ -47,14 +55,20 @@ export function MobileMenu({ links, children }: { links: Item[]; children: React
       </button>
       {open ? (
         <nav id={panelId} className="mobile-panel" aria-label="Menu">
-          {links.map((link) => (
-            <Link key={link.href} href={link.href} onClick={() => setOpenPath(null)}>
-              {link.label}
-            </Link>
-          ))}
-          <Link href="/entrar" onClick={() => setOpenPath(null)}>
-            Entrar
-          </Link>
+          {[...links, account].map((link) => {
+            const current = isCurrentNav(pathname, link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={current ? "page" : undefined}
+                className={current ? "nav-current" : undefined}
+                onClick={() => setOpenPath(null)}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
           <div className="pt-1" onClick={() => setOpenPath(null)}>
             {children}
           </div>

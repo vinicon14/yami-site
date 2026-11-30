@@ -23,6 +23,9 @@ export function YamiOsPromo({ source }: { source: IsoManifestSource }) {
           </p>
           <div className="cta-row mt-6">
             <BuyButton />
+            <Link data-magnetic href="/instalar-yami-os" className="btn-ghost">
+              Como instalar
+            </Link>
             <Link data-magnetic href="/precos" className="btn-ghost">
               Ver o preço
             </Link>

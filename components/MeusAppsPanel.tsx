@@ -4,27 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { upload } from "@vercel/blob/client";
 import type { CatalogApp } from "@/lib/store-apps";
+import { explainUserError } from "@/lib/user-messages";
 import { PublishedAppsList } from "./PublishedAppsList";
 
-const ERRORS: Record<string, string> = {
-  nome_em_uso: "Esse nome já pertence a outra pessoa.",
-  limite_excedido: "Muitas denúncias nesta hora. Tente de novo mais tarde.",
-  cota_diaria_excedida: "Cota diária de envios esgotada. Ela zera no próximo dia (UTC).",
-  sha256_divergente: "O SHA-256 do arquivo não confere com o que o servidor calculou.",
-  sha256_invalido: "Informe o SHA-256 em 64 caracteres hexadecimais.",
-  formato_invalido: "Formato de arquivo não aceito.",
-  tamanho_invalido: "O arquivo passa do limite de tamanho.",
-  url_externa_invalida: "O download do Windows precisa ser um link https público.",
-  url_externa_obrigatoria: "Informe o link de download para Windows.",
-  versao_nao_maior: "A versão nova precisa ser maior que a atual.",
-  versao_invalida: "Use uma versão no formato 1.2.3.",
-  conta_bloqueada: "Esta conta está bloqueada.",
-  app_retirado: "Este app foi retirado e o nome continua reservado.",
-  ja_publico: "Essa versão já está na loja pública.",
-};
-
 function explain(code: string): string {
-  return ERRORS[code] ?? code;
+  return explainUserError(code);
 }
 
 function visibilityLabel(app: CatalogApp): string {
@@ -180,24 +164,48 @@ export function MeusAppsPanel() {
         Depois das checagens automáticas o app fica disponível só na sua conta e nos seus aparelhos. A loja pública continua com revisão de um administrador.
       </p>
       <form onSubmit={publish} className="card mt-4 space-y-3 p-4">
-        <input className="field w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do app" maxLength={80} required />
-        <input className="field w-full" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Categoria (ex.: utilidades)" maxLength={32} required />
-        <input className="field w-full" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="1.0.0" pattern="\d+\.\d+\.\d+" required />
-        <label className="block text-sm">
+        <label className="block text-sm" htmlFor="app-name">
+          <span className="text-muted">Nome</span>
+          <input id="app-name" className="field mt-1 w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do app" maxLength={80} required />
+        </label>
+        <label className="block text-sm" htmlFor="app-category">
+          <span className="text-muted">Categoria</span>
+          <input id="app-category" className="field mt-1 w-full" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="utilidades" maxLength={32} required />
+        </label>
+        <label className="block text-sm" htmlFor="app-version">
+          <span className="text-muted">Versão</span>
+          <input id="app-version" className="field mt-1 w-full" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="1.0.0" pattern="\d+\.\d+\.\d+" required />
+        </label>
+        <label className="block text-sm" htmlFor="app-platform">
           <span className="text-muted">Plataforma</span>
-          <select className="field mt-1 w-full" value={platform} onChange={(e) => setPlatform(e.target.value === "windows" ? "windows" : "linux")}>
+          <select id="app-platform" className="field mt-1 w-full" value={platform} onChange={(e) => setPlatform(e.target.value === "windows" ? "windows" : "linux")}>
             <option value="linux">Linux (instalar no YAMI OS)</option>
             <option value="windows">Windows (download externo)</option>
           </select>
         </label>
-        <textarea className="field w-full" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="O que o app faz" maxLength={4000} required />
+        <label className="block text-sm" htmlFor="app-description">
+          <span className="text-muted">O que o app faz</span>
+          <textarea id="app-description" className="field mt-1 w-full" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} required />
+        </label>
         {platform === "linux" ? (
-          <input className="field w-full" type="file" accept=".AppImage,.tar.zst,application/octet-stream" onChange={(e) => void handleFileChange(e)} disabled={uploading} />
+          <label className="block text-sm" htmlFor="app-file">
+            <span className="text-muted">Arquivo (.AppImage ou .tar.zst)</span>
+            <input id="app-file" className="field mt-1 w-full" type="file" accept=".AppImage,.tar.zst,application/octet-stream" onChange={(e) => void handleFileChange(e)} disabled={uploading} />
+          </label>
         ) : (
           <>
-            <input className="field w-full" value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} placeholder="https://… link do instalador Windows" required />
-            <input className="field w-full" value={sha256} onChange={(e) => setSha256(e.target.value.trim())} placeholder="SHA-256 do arquivo" pattern="[a-fA-F0-9]{64}" required />
-            <input className="field w-full" value={size} onChange={(e) => setSize(e.target.value)} placeholder="Tamanho em bytes" inputMode="numeric" required />
+            <label className="block text-sm" htmlFor="app-url">
+              <span className="text-muted">Link do instalador Windows</span>
+              <input id="app-url" className="field mt-1 w-full" value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} placeholder="https://" required />
+            </label>
+            <label className="block text-sm" htmlFor="app-sha">
+              <span className="text-muted">SHA-256 do arquivo</span>
+              <input id="app-sha" className="field mt-1 w-full" value={sha256} onChange={(e) => setSha256(e.target.value.trim())} pattern="[a-fA-F0-9]{64}" required />
+            </label>
+            <label className="block text-sm" htmlFor="app-size">
+              <span className="text-muted">Tamanho em bytes</span>
+              <input id="app-size" className="field mt-1 w-full" value={size} onChange={(e) => setSize(e.target.value)} inputMode="numeric" required />
+            </label>
           </>
         )}
         {fileMeta ? <p className="text-xs text-muted">{fileMeta.name} · {fileMeta.size} bytes</p> : null}
@@ -230,7 +238,10 @@ export function MeusAppsPanel() {
           {storeApps.filter((app) => !app.mine).map((app) => (
             <li key={`denuncia-${app.id}`} className="card space-y-2 p-4 text-sm">
               <p className="text-xs text-muted">Denunciar {app.name}</p>
-              <textarea className="field w-full" value={reportReason[app.id] ?? ""} onChange={(e) => setReportReason({ ...reportReason, [app.id]: e.target.value })} placeholder="Descreva o problema (pelo menos 10 caracteres)" maxLength={1000} />
+              <label className="block text-sm" htmlFor={`denuncia-${app.id}`}>
+                <span className="sr-only">Motivo da denúncia de {app.name}</span>
+                <textarea id={`denuncia-${app.id}`} className="field w-full" value={reportReason[app.id] ?? ""} onChange={(e) => setReportReason({ ...reportReason, [app.id]: e.target.value })} placeholder="Descreva o problema (pelo menos 10 caracteres)" maxLength={1000} />
+              </label>
               <button className="btn-ghost text-xs" type="button" onClick={() => void report(app.id)}>Enviar denúncia</button>
             </li>
           ))}

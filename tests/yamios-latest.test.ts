@@ -97,7 +97,7 @@ describe("manifesto público do YAMI OS", () => {
     );
   });
 
-  it("expõe somente os assets oficiais e mantém o endpoint legado sem arquivo", async () => {
+  it("expõe somente os assets oficiais e redireciona a parte legada para o GitHub", async () => {
     const res = await latestGet();
     const body = await res.json();
     expect(body.iso.partes).toHaveLength(2);
@@ -107,8 +107,10 @@ describe("manifesto público do YAMI OS", () => {
     const iso = await isoGet(new Request("http://localhost/api/yamios/iso/1"), {
       params: Promise.resolve({ part: "1" }),
     });
-    expect(iso.status).toBe(404);
-    expect(await iso.json()).toEqual({ error: "parte_indisponivel" });
+    expect(iso.status).toBe(302);
+    expect(iso.headers.get("location")).toBe(
+      "https://github.com/vinicon14/yamios-releases/releases/download/v2.0.1/yami-os-2.0.0.iso.parte01",
+    );
 
     const invalid = await isoGet(new Request("http://localhost/api/yamios/iso/nope"), {
       params: Promise.resolve({ part: "nope" }),

@@ -41,6 +41,7 @@ export default async function ContaPage() {
         name={current.user.name}
       />
       <AccountPanel
+        name={current.user.name}
         licenses={licenses.map((l) => ({
           id: l.id,
           key: l.key,

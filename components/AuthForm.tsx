@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { explainUserError } from "@/lib/user-messages";
 
-function authError(error: string): string {
-  if (error === "limite_ip_cadastro") {
-    return "Muitas contas criadas a partir desta rede hoje. Tente amanhã.";
-  }
-  return error;
-}
-
-export function AuthForm({ next = "/conta" }: { next?: string }) {
+export function AuthForm({
+  next = "/conta",
+  initialMode = "login",
+}: {
+  next?: string;
+  initialMode?: "login" | "register";
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -34,7 +34,7 @@ export function AuthForm({ next = "/conta" }: { next?: string }) {
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(authError(data.error ?? "não foi possível entrar"));
+        setError(explainUserError(data.error, "Não foi possível entrar. Tente de novo."));
         setPending(false);
         return;
       }
@@ -51,14 +51,22 @@ export function AuthForm({ next = "/conta" }: { next?: string }) {
       <div className="mb-6 flex gap-2 text-sm">
         <button
           type="button"
-          onClick={() => setMode("login")}
+          aria-pressed={mode === "login"}
+          onClick={() => {
+            setMode("login");
+            setError(null);
+          }}
           className={`inline-flex min-h-11 items-center px-3 ${mode === "login" ? "text-ink font-medium underline underline-offset-4 decoration-accent" : "text-muted hover:text-ink"}`}
         >
           Entrar
         </button>
         <button
           type="button"
-          onClick={() => setMode("register")}
+          aria-pressed={mode === "register"}
+          onClick={() => {
+            setMode("register");
+            setError(null);
+          }}
           className={`inline-flex min-h-11 items-center px-3 ${mode === "register" ? "text-ink font-medium underline underline-offset-4 decoration-accent" : "text-muted hover:text-ink"}`}
         >
           Criar conta
@@ -117,6 +125,7 @@ export function AuthForm({ next = "/conta" }: { next?: string }) {
         <button
           type="submit"
           disabled={pending}
+          aria-busy={pending}
           className="btn-primary w-full py-2.5 disabled:opacity-60"
         >
           {pending ? "Aguarde…" : mode === "login" ? "Entrar" : "Criar conta"}
