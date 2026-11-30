@@ -180,7 +180,7 @@ export function InstallGuide({ source }: { source: GuideSource }) {
           </div>
           <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed">
             <li>Baixe e abra o instalador.</li>
-            <li>Escolha o pendrive. O disco do Windows não aparece na lista.</li>
+            <li>Escolha o pendrive. HDs e SSDs externos ficam ocultos até você marcar essa opção, e o disco do Windows não aparece.</li>
             <li>Confira o modelo e o tamanho, marque a caixa e digite APAGAR.</li>
             <li>Aceite a permissão de administrador quando a gravação for começar.</li>
             <li>No fim, a mensagem é: Pronto! Reinicie o computador e aperte F12 (ou a tecla de boot do seu PC) para iniciar o YAMI OS.</li>

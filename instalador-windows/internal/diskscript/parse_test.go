@@ -21,11 +21,11 @@ func TestParseArrayAndSingle(t *testing.T) {
 	if len(facts) != 2 {
 		t.Fatal(len(facts))
 	}
-	if !facts[0].System || !facts[0].Boot || diskfilter.Listable(facts[0]) {
+	if !facts[0].System || !facts[0].Boot || diskfilter.Visible(facts[0], true) {
 		t.Fatalf("sistema = %+v", facts[0])
 	}
-	if !diskfilter.Writable(facts[1]) || facts[1].Number != 2 {
-		t.Fatalf("usb = %+v", facts[1])
+	if diskfilter.Visible(facts[1], false) || !diskfilter.Visible(facts[1], true) || facts[1].Number != 2 {
+		t.Fatalf("usb sem BusType do Get-PhysicalDisk = %+v", facts[1])
 	}
 	one := []byte(`{"system":1,"boot":null,"disks":{"Index":1,"Model":"Portable","Size":1000000000,"InterfaceType":"USB","MediaType":"External hard disk media","PNPDeviceID":"USB\\X"}}`)
 	list, err = Parse(one)
@@ -49,9 +49,46 @@ func TestUTF16BOM(t *testing.T) {
 		t.Fatal(err)
 	}
 	facts := Facts(list)
-	if len(facts) != 1 || !diskfilter.Listable(facts[0]) || facts[0].Bus != "sd" {
+	if len(facts) != 1 || diskfilter.IsFlash(facts[0]) || facts[0].Bus != "sd" {
 		t.Fatalf("%+v", facts)
 	}
+}
+
+func TestParseVolumesAndWindowsDisk(t *testing.T) {
+	raw := []byte(`{
+	  "system":[],"boot":[],"windows":[4],
+	  "disks":{"Index":4,"Model":"Elements","SerialNumber":"WD-1","Signature":"gpt:abc","Rotation":"HDD","PhysicalBus":"USB","Size":500000000000,"InterfaceType":"USB","MediaType":"External hard disk media","PNPDeviceID":"USB\\WD"},
+	  "volumes":{"Disk":4,"Letter":"E:","Label":"Arquivos","FileSystem":"NTFS","Size":500000000000,"Free":100000000000},
+	  "partitions":[{"Disk":4,"Index":0,"Type":"GPT","Size":500000000000,"Boot":false}]
+	}`)
+	list, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := Facts(list)
+	if len(facts) != 1 || !facts[0].WindowsVolume || facts[0].Serial != "WD-1" || facts[0].Signature != "gpt:abc" || facts[0].Rotation != "hdd" {
+		t.Fatalf("%+v", facts)
+	}
+	if diskfilter.Visible(facts[0], true) {
+		t.Fatal("disco com volume do Windows não pode aparecer")
+	}
+	text := diskfilter.DescribeErase(facts[0])
+	if !contains(text, "E:") || !contains(text, "Arquivos") {
+		t.Fatal(text)
+	}
+}
+
+func contains(s, part string) bool {
+	return len(s) >= len(part) && (s == part || len(part) == 0 || indexOf(s, part) >= 0)
+}
+
+func indexOf(s, part string) int {
+	for i := 0; i+len(part) <= len(s); i++ {
+		if s[i:i+len(part)] == part {
+			return i
+		}
+	}
+	return -1
 }
 
 func TestRejectsGarbage(t *testing.T) {

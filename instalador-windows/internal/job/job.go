@@ -22,6 +22,9 @@ type File struct {
 	Size       int64  `json:"size"`
 	DiskNumber int    `json:"diskNumber"`
 	Model      string `json:"model"`
+	Serial     string `json:"serial"`
+	Signature  string `json:"signature"`
+	DiskBytes  uint64 `json:"diskBytes"`
 	StatusPath string `json:"statusPath"`
 }
 

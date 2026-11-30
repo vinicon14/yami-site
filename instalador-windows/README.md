@@ -8,9 +8,9 @@ Programa gráfico que grava a ISO híbrida mais recente num pendrive e cria a pa
 2. Lê `https://yami-site-pi.vercel.app/api/yamios/latest` (ou `YAMIOS_MANIFEST_URL`).
 3. Se `iso.urlUnica` for um https, baixa esse arquivo. Senão, baixa `iso.partes` em ordem e concatena.
 4. Confere o sha256 de cada parte e o sha256 da ISO montada.
-5. Mostra só discos USB, cartão ou externos. O disco em que o Windows está instalado, o disco de boot e discos virtuais nunca entram, mesmo que apareçam como removíveis.
-6. Pede a caixa marcada e a palavra `APAGAR`, mostrando modelo e tamanho.
-7. Só então reabre o mesmo `.exe` com `--gravar`, pelo verbo `runas`. Esse processo confere de novo o disco e o arquivo, grava em `\\.\PhysicalDriveN`, relê o disco e confere o sha256 da gravação.
+5. Por padrão mostra só pendrive e cartão (USB/SD/MMC com mídia removível). HD e SSD externos ficam atrás de "Mostrar discos externos (HD/SSD)", com aviso vermelho. O disco do sistema, o de boot e qualquer disco com volume do Windows ou pagefile nunca entram.
+6. Ao escolher o disco, lista letras, rótulos e espaço usado que serão apagados. A confirmação pede a caixa, a palavra `APAGAR` e o tamanho, a letra ou o nome exibido. Pendrive só entra na lista padrão quando o Get-PhysicalDisk confirma USB, SD ou MMC, o MediaType do Win32 é Removable Media, o tamanho é de até 128 GiB e não há sinal de HDD/SSD. Sem essa confirmação, o disco fica na opção de externos. NVMe, SATA e os outros barramentos internos não aparecem nem nessa opção.
+7. O `.exe` elevado (`--gravar`) não acredita num bit do arquivo de pedido. Se o disco exige confirmação extra, ele mesmo mostra a contagem de 5 segundos e a frase, e só então grava. Sem número de série, só aceita pendrive de até 128 GiB e a assinatura GPT ou MBR tem de ser lida de novo e bater.
 8. Acrescenta a partição livre depois da ISO (a 3ª quando a ISO tem as duas de sempre), sem alterar a EFI nem o código de boot do MBR, e formata essa partição.
 
 No fim: "Pronto! Reinicie o computador e aperte F12 (ou a tecla de boot do seu PC) para iniciar o YAMI OS."

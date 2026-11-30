@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"unicode/utf16"
 
 	"github.com/vinicon14/yami-site/instalador-windows/internal/diskfilter"
@@ -14,12 +15,19 @@ import (
 type Raw struct {
 	Index         int
 	Model         string
+	Serial        string
+	Signature     string
+	Rotation      string
+	PhysicalBus   string
 	Size          uint64
 	InterfaceType string
 	MediaType     string
 	PNPDeviceID   string
 	System        bool
 	Boot          bool
+	WindowsVolume bool
+	Volumes       []diskfilter.Volume
+	Partitions    []diskfilter.Partition
 }
 
 func DecodeOutput(b []byte) string {
@@ -42,9 +50,12 @@ func Parse(data []byte) ([]Raw, error) {
 		return nil, fmt.Errorf("resposta vazia do Windows")
 	}
 	var env struct {
-		System json.RawMessage `json:"system"`
-		Boot   json.RawMessage `json:"boot"`
-		Disks  json.RawMessage `json:"disks"`
+		System     json.RawMessage `json:"system"`
+		Boot       json.RawMessage `json:"boot"`
+		Windows    json.RawMessage `json:"windows"`
+		Disks      json.RawMessage `json:"disks"`
+		Volumes    json.RawMessage `json:"volumes"`
+		Partitions json.RawMessage `json:"partitions"`
 	}
 	if err := json.Unmarshal([]byte(text), &env); err != nil {
 		return nil, fmt.Errorf("JSON dos discos: %w", err)
@@ -57,7 +68,19 @@ func Parse(data []byte) ([]Raw, error) {
 	if err != nil {
 		return nil, err
 	}
+	windowsDisks, err := intSet(env.Windows)
+	if err != nil {
+		return nil, err
+	}
 	items, err := decodeDisks(env.Disks)
+	if err != nil {
+		return nil, err
+	}
+	volumes, err := decodeVolumes(env.Volumes)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := decodeParts(env.Partitions)
 	if err != nil {
 		return nil, err
 	}
@@ -66,12 +89,19 @@ func Parse(data []byte) ([]Raw, error) {
 		out = append(out, Raw{
 			Index:         item.Index,
 			Model:         item.Model,
+			Serial:        item.SerialNumber,
+			Signature:     item.Signature,
+			Rotation:      item.Rotation,
+			PhysicalBus:   item.PhysicalBus,
 			Size:          item.size(),
 			InterfaceType: item.InterfaceType,
 			MediaType:     item.MediaType,
 			PNPDeviceID:   item.PNPDeviceID,
 			System:        system[item.Index],
 			Boot:          boot[item.Index],
+			WindowsVolume: windowsDisks[item.Index],
+			Volumes:       volumes[item.Index],
+			Partitions:    parts[item.Index],
 		})
 	}
 	return out, nil
@@ -82,7 +112,14 @@ func Facts(list []Raw) []diskfilter.Facts {
 	for _, raw := range list {
 		f := diskfilter.Classify(raw.Model, raw.InterfaceType, raw.MediaType, raw.PNPDeviceID, raw.System, raw.Boot)
 		f.Number = raw.Index
+		f.Serial = raw.Serial
+		f.Signature = raw.Signature
+		f.Rotation = strings.ToLower(strings.TrimSpace(raw.Rotation))
+		f.PhysicalBus = diskfilter.NormalizeBus(raw.PhysicalBus)
 		f.SizeBytes = raw.Size
+		f.WindowsVolume = raw.WindowsVolume
+		f.Volumes = raw.Volumes
+		f.Partitions = raw.Partitions
 		out = append(out, f)
 	}
 	return out
@@ -91,10 +128,77 @@ func Facts(list []Raw) []diskfilter.Facts {
 type diskJSON struct {
 	Index         int     `json:"Index"`
 	Model         string  `json:"Model"`
+	SerialNumber  string  `json:"SerialNumber"`
+	Signature     string  `json:"Signature"`
+	Rotation      string  `json:"Rotation"`
+	PhysicalBus   string  `json:"PhysicalBus"`
 	Size          float64 `json:"Size"`
 	InterfaceType string  `json:"InterfaceType"`
 	MediaType     string  `json:"MediaType"`
 	PNPDeviceID   string  `json:"PNPDeviceID"`
+}
+
+func decodeVolumes(raw json.RawMessage) (map[int][]diskfilter.Volume, error) {
+	out := map[int][]diskfilter.Volume{}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return out, nil
+	}
+	var items []struct {
+		Disk       int     `json:"Disk"`
+		Letter     string  `json:"Letter"`
+		Label      string  `json:"Label"`
+		FileSystem string  `json:"FileSystem"`
+		Size       float64 `json:"Size"`
+		Free       float64 `json:"Free"`
+	}
+	if raw[0] == '{' {
+		raw = append([]byte{'['}, append(raw, ']')...)
+	}
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		out[item.Disk] = append(out[item.Disk], diskfilter.Volume{
+			Letter: item.Letter, Label: item.Label, FileSystem: item.FileSystem,
+			Size: u64(item.Size), Free: u64(item.Free),
+		})
+	}
+	return out, nil
+}
+
+func decodeParts(raw json.RawMessage) (map[int][]diskfilter.Partition, error) {
+	out := map[int][]diskfilter.Partition{}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return out, nil
+	}
+	var items []struct {
+		Disk  int     `json:"Disk"`
+		Index int     `json:"Index"`
+		Type  string  `json:"Type"`
+		Size  float64 `json:"Size"`
+		Boot  bool    `json:"Boot"`
+	}
+	if raw[0] == '{' {
+		raw = append([]byte{'['}, append(raw, ']')...)
+	}
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		out[item.Disk] = append(out[item.Disk], diskfilter.Partition{
+			Index: item.Index, Type: item.Type, Size: u64(item.Size), Boot: item.Boot,
+		})
+	}
+	return out, nil
+}
+
+func u64(n float64) uint64 {
+	if n <= 0 {
+		return 0
+	}
+	return uint64(n)
 }
 
 func (d diskJSON) size() uint64 {
